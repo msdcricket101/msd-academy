@@ -1,0 +1,32 @@
+# MSD Academy – Club Management Demo
+
+A clickable **mock-up** of a youth sports academy / club management app, built as plain HTML, CSS and JavaScript. There is no server, no real login and no real payments.
+
+**Live demo:** https://lbeukes.github.io/msd-academy-demo/
+
+## What's in the demo
+
+- **Landing page** with a "Demo with sample data" notice, mock Sign in / Register forms, and one-tap demo buttons for **Admin**, **Coach**, **Player** and **Parent**.
+- **Role switcher** ("View as") at the top of every page, so you can jump between the four dashboards.
+- **Admin dashboard:** players, coaches, attendance % and fees collected vs outstanding (in rand), recent announcements, and quick links to manage the club.
+- **Coach dashboard:** upcoming sessions, attendance roll-call (Present / Late / Absent, then Save), squad lists, and adding development reports.
+- **Player dashboard:** upcoming training, attendance summary and history, development reports with skill bars and coach notes, and announcements.
+- **Parent dashboard:** the child's schedule, attendance, latest report, fee statements (Paid / Due) with a demo "Mark EFT / Pay demo" button, and announcements.
+- **Players & coaches:** search and filter, add a new player or coach.
+- **Schedule:** weekly view with previous / this / next week, add a training session, take or edit attendance.
+- **Reports:** filter by player, add a report rating Fitness, Technique, Teamwork and Attitude with notes and a next goal.
+- **Fees & announcements:** record mock payments (admin), and post announcements that show up on the other dashboards.
+
+## Sample data
+
+All names, fees, attendance and reports are made up. Changes are saved only in your own browser (`localStorage`). Use **Reset demo data** (avatar menu on mobile, sidebar on desktop) to restore the original sample data.
+
+## Files
+
+- `index.html` – page shell
+- `styles.css` – mobile-first styling
+- `app.js` – app logic and sample data
+
+## Run locally
+
+Open `index.html` in a browser, or serve the folder, e.g. `python3 -m http.server`.
