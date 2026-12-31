@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 980" width="720" height="980">
+  <rect width="720" height="980" fill="#f7f4ea"/>
+  <rect x="24" y="24" width="672" height="932" fill="#fffef8" stroke="#0b3d2e" stroke-width="3"/>
+  <rect x="24" y="24" width="672" height="78" fill="#0b3d2e"/>
+  <text x="360" y="58" text-anchor="middle" font-family="Georgia, serif" font-size="26" fill="#f5b700">MSD Academy  ·  Match scorecard</text>
+  <text x="360" y="86" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" fill="#ffffff">Sample data  ·  not a real match</text>
+  <text x="48" y="132" font-family="Arial, sans-serif" font-size="16" fill="#14201b">U15 vs Riverside CC</text>
+  <text x="48" y="156" font-family="Arial, sans-serif" font-size="13" fill="#5d6b65">Home oval  ·  20 overs  ·  Club league</text>
+  <text x="48" y="180" font-family="Arial, sans-serif" font-size="13" fill="#5d6b65">Toss: MSD  ·  Result: MSD won by 18 runs</text>
+  <text x="48" y="220" font-family="Arial, sans-serif" font-size="15" font-weight="bold" fill="#0b3d2e">MSD Academy U15  —  batting</text>
+  <line x1="48" y1="230" x2="672" y2="230" stroke="#0b3d2e"/>
+  <text x="48" y="252" font-family="Arial" font-size="12" fill="#5d6b65">Batter</text>
+  <text x="300" y="252" font-family="Arial" font-size="12" fill="#5d6b65">How out</text>
+  <text x="500" y="252" font-family="Arial" font-size="12" fill="#5d6b65">R</text>
+  <text x="545" y="252" font-family="Arial" font-size="12" fill="#5d6b65">B</text>
+  <text x="590" y="252" font-family="Arial" font-size="12" fill="#5d6b65">4s</text>
+  <text x="630" y="252" font-family="Arial" font-size="12" fill="#5d6b65">6s</text>
+  <text x="48" y="278" font-family="Arial" font-size="14">Lethabo Mahlangu</text>
+  <text x="300" y="278" font-family="Arial" font-size="13">c Naidoo b Patel</text>
+  <text x="500" y="278" font-family="Arial" font-size="14">42</text>
+  <text x="545" y="278" font-family="Arial" font-size="14">31</text>
+  <text x="590" y="278" font-family="Arial" font-size="14">5</text>
+  <text x="630" y="278" font-family="Arial" font-size="14">1</text>
+  <text x="48" y="304" font-family="Arial" font-size="14">Sipho Ndlovu</text>
+  <text x="300" y="304" font-family="Arial" font-size="13">b Khan</text>
+  <text x="500" y="304" font-family="Arial" font-size="14">28</text>
+  <text x="545" y="304" font-family="Arial" font-size="14">22</text>
+  <text x="590" y="304" font-family="Arial" font-size="14">3</text>
+  <text x="630" y="304" font-family="Arial" font-size="14">1</text>
+  <text x="48" y="330" font-family="Arial" font-size="14">Amahle Khumalo</text>
+  <text x="300" y="330" font-family="Arial" font-size="13">lbw b Singh</text>
+  <text x="500" y="330" font-family="Arial" font-size="14">11</text>
+  <text x="545" y="330" font-family="Arial" font-size="14">14</text>
+  <text x="590" y="330" font-family="Arial" font-size="14">1</text>
+  <text x="630" y="330" font-family="Arial" font-size="14">0</text>
+  <text x="48" y="356" font-family="Arial" font-size="14">Naledi Radebe</text>
+  <text x="300" y="356" font-family="Arial" font-size="13">c &amp; b Patel</text>
+  <text x="500" y="356" font-family="Arial" font-size="14">19</text>
+  <text x="545" y="356" font-family="Arial" font-size="14">18</text>
+  <text x="590" y="356" font-family="Arial" font-size="14">2</text>
+  <text x="630" y="356" font-family="Arial" font-size="14">0</text>
+  <text x="48" y="382" font-family="Arial" font-size="14">Kagiso Sithole</text>
+  <text x="300" y="382" font-family="Arial" font-size="13">not out</text>
+  <text x="500" y="382" font-family="Arial" font-size="14">16</text>
+  <text x="545" y="382" font-family="Arial" font-size="14">12</text>
+  <text x="590" y="382" font-family="Arial" font-size="14">1</text>
+  <text x="630" y="382" font-family="Arial" font-size="14">0</text>
+  <text x="48" y="408" font-family="Arial" font-size="14">Tumelo Molefe</text>
+  <text x="300" y="408" font-family="Arial" font-size="13">run out</text>
+  <text x="500" y="408" font-family="Arial" font-size="14">7</text>
+  <text x="545" y="408" font-family="Arial" font-size="14">9</text>
+  <text x="590" y="408" font-family="Arial" font-size="14">0</text>
+  <text x="630" y="408" font-family="Arial" font-size="14">0</text>
+  <text x="48" y="442" font-family="Arial" font-size="13" fill="#5d6b65">Extras 9 (lb 4, w 5)     Total 132/5 (20 ov)</text>
+  <text x="48" y="486" font-family="Arial, sans-serif" font-size="15" font-weight="bold" fill="#0b3d2e">Riverside CC  —  bowling</text>
+  <line x1="48" y1="496" x2="672" y2="496" stroke="#0b3d2e"/>
+  <text x="48" y="518" font-family="Arial" font-size="12" fill="#5d6b65">Bowler</text>
+  <text x="360" y="518" font-family="Arial" font-size="12" fill="#5d6b65">O</text>
+  <text x="420" y="518" font-family="Arial" font-size="12" fill="#5d6b65">M</text>
+  <text x="480" y="518" font-family="Arial" font-size="12" fill="#5d6b65">R</text>
+  <text x="540" y="518" font-family="Arial" font-size="12" fill="#5d6b65">W</text>
+  <text x="600" y="518" font-family="Arial" font-size="12" fill="#5d6b65">Econ</text>
+  <text x="48" y="544" font-family="Arial" font-size="14">A. Patel</text>
+  <text x="360" y="544" font-family="Arial" font-size="14">4</text>
+  <text x="420" y="544" font-family="Arial" font-size="14">0</text>
+  <text x="480" y="544" font-family="Arial" font-size="14">28</text>
+  <text x="540" y="544" font-family="Arial" font-size="14">2</text>
+  <text x="600" y="544" font-family="Arial" font-size="14">7.00</text>
+  <text x="48" y="570" font-family="Arial" font-size="14">R. Khan</text>
+  <text x="360" y="570" font-family="Arial" font-size="14">4</text>
+  <text x="420" y="570" font-family="Arial" font-size="14">0</text>
+  <text x="480" y="570" font-family="Arial" font-size="14">31</text>
+  <text x="540" y="570" font-family="Arial" font-size="14">1</text>
+  <text x="600" y="570" font-family="Arial" font-size="14">7.75</text>
+  <text x="48" y="614" font-family="Arial, sans-serif" font-size="15" font-weight="bold" fill="#0b3d2e">MSD Academy U15  —  bowling</text>
+  <line x1="48" y1="624" x2="672" y2="624" stroke="#0b3d2e"/>
+  <text x="48" y="652" font-family="Arial" font-size="14">Amahle Khumalo</text>
+  <text x="360" y="652" font-family="Arial" font-size="14">4</text>
+  <text x="420" y="652" font-family="Arial" font-size="14">0</text>
+  <text x="480" y="652" font-family="Arial" font-size="14">22</text>
+  <text x="540" y="652" font-family="Arial" font-size="14">2</text>
+  <text x="600" y="652" font-family="Arial" font-size="14">5.50</text>
+  <text x="48" y="678" font-family="Arial" font-size="14">Tumelo Molefe</text>
+  <text x="360" y="678" font-family="Arial" font-size="14">4</text>
+  <text x="420" y="678" font-family="Arial" font-size="14">1</text>
+  <text x="480" y="678" font-family="Arial" font-size="14">18</text>
+  <text x="540" y="678" font-family="Arial" font-size="14">3</text>
+  <text x="600" y="678" font-family="Arial" font-size="14">4.50</text>
+  <text x="48" y="704" font-family="Arial" font-size="14">Lethabo Mahlangu</text>
+  <text x="360" y="704" font-family="Arial" font-size="14">3</text>
+  <text x="420" y="704" font-family="Arial" font-size="14">0</text>
+  <text x="480" y="704" font-family="Arial" font-size="14">21</text>
+  <text x="540" y="704" font-family="Arial" font-size="14">1</text>
+  <text x="600" y="704" font-family="Arial" font-size="14">7.00</text>
+  <text x="48" y="748" font-family="Arial" font-size="13" fill="#5d6b65">Riverside CC 114/8 (20 ov)     MSD Academy won by 18 runs</text>
+  <text x="48" y="790" font-family="Arial" font-size="13">Fielding: Kagiso Sithole 1 catch, 1 stumping  ·  Sipho Ndlovu 1 catch</text>
+  <text x="48" y="900" font-family="Arial" font-size="12" fill="#5d6b65">Umpires: demo officials  ·  Scorer: club volunteer</text>
+  <text x="48" y="924" font-family="Arial" font-size="12" fill="#5d6b65">This scorecard is made-up sample data for the MSD Academy demo.</text>
+</svg>

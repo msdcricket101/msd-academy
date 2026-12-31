@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 760" width="720" height="760">
+  <rect width="720" height="760" fill="#f4f7f2"/>
+  <rect x="24" y="24" width="672" height="712" fill="#fff" stroke="#177a58" stroke-width="2"/>
+  <rect x="24" y="24" width="672" height="68" fill="#177a58"/>
+  <text x="360" y="66" text-anchor="middle" font-family="Georgia, serif" font-size="24" fill="#ffffff">Friendly  ·  MSD U13 vs Eastcliff U13</text>
+  <text x="48" y="124" font-family="Arial" font-size="14">Club nets ground  ·  15 overs  ·  midweek friendly</text>
+  <text x="48" y="168" font-family="Arial" font-size="15" font-weight="bold">MSD U13 batting</text>
+  <text x="48" y="200" font-family="Arial" font-size="14">Liam Botha          c sub b Jones     34 (27)  4x4  1x6</text>
+  <text x="48" y="226" font-family="Arial" font-size="14">Kea Modise          b Jones           21 (19)  2x4</text>
+  <text x="48" y="252" font-family="Arial" font-size="14">Zola Mthembu        not out           18 (14)  1x4  1x6</text>
+  <text x="48" y="278" font-family="Arial" font-size="14">Aphiwe Zulu         run out            9 (11)</text>
+  <text x="48" y="312" font-family="Arial" font-size="13" fill="#5d6b65">Total 98/4 (15 ov)</text>
+  <text x="48" y="356" font-family="Arial" font-size="15" font-weight="bold">MSD U13 bowling</text>
+  <text x="48" y="388" font-family="Arial" font-size="14">Zola Mthembu     3.0-0-16-2</text>
+  <text x="48" y="414" font-family="Arial" font-size="14">Kea Modise       3.0-0-19-1</text>
+  <text x="48" y="440" font-family="Arial" font-size="14">Aphiwe Zulu      2.0-0-14-0   ·  1 catch, 1 stumping</text>
+  <text x="48" y="484" font-family="Arial" font-size="14">Eastcliff U13 91/6  ·  MSD won by 7 runs</text>
+  <text x="48" y="700" font-family="Arial" font-size="12" fill="#5d6b65">Made-up sample data for the MSD Academy demo.</text>
+</svg>
