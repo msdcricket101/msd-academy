@@ -258,3 +258,19 @@ td.num,th.num{text-align:right;white-space:nowrap}
   .month-dots{display:flex}
   .ev{font-size:.58rem}
 }
+
+/* ---------- Registration ---------- */
+.reg-shell{max-width:720px;margin:0 auto;padding:16px 14px 40px}
+.steps{display:flex;gap:6px;overflow-x:auto;margin:0 0 14px;padding-bottom:4px}
+.steps span{flex:none;border-radius:999px;padding:6px 10px;font-size:.75rem;font-weight:700;background:#e9efeb;color:var(--muted)}
+.steps span.on{background:var(--green-800);color:#fff}
+.steps span.done{background:var(--ok-bg);color:var(--ok)}
+.choice{display:grid;gap:8px}
+.choice label{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff}
+.choice input{margin-top:3px;width:18px;height:18px}
+.check{display:flex;gap:10px;align-items:flex-start;margin-bottom:10px}
+.check input{margin-top:3px;width:18px;height:18px;flex:none}
+.share-row{display:flex;gap:8px;flex-wrap:wrap}
+.review dt{font-size:.75rem;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin-top:10px}
+.review dd{margin:2px 0 0}
+.child-switch{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}

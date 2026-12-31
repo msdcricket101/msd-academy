@@ -1,0 +1,31 @@
+create table if not exists registrations (
+  id text primary key,
+  status text not null default 'pending',
+  submitted_at timestamptz not null default now(),
+  decided_at timestamptz,
+  parent_id text not null,
+  parent_name text not null,
+  parent_email text not null,
+  parent_phone text not null,
+  parent_relation text not null,
+  player_name text not null,
+  dob text not null,
+  school text not null,
+  squad text not null,
+  batting_hand text not null,
+  batting_order text not null,
+  bowling_arm text not null,
+  bowling_style text not null,
+  wicketkeeper boolean not null default false,
+  medical text not null default '',
+  emergency_name text not null,
+  emergency_phone text not null,
+  emergency_relation text not null default '',
+  package_id text not null,
+  fee integer not null,
+  consent_data boolean not null,
+  consent_media boolean not null,
+  consent_indemnity boolean not null
+);
+
+create index if not exists registrations_status_idx on registrations (status, submitted_at desc);
