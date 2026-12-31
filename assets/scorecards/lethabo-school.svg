@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 820" width="720" height="820">
+  <rect width="720" height="820" fill="#eef3f8"/>
+  <rect x="28" y="28" width="664" height="764" fill="#ffffff" stroke="#1d4ed8" stroke-width="2"/>
+  <rect x="28" y="28" width="664" height="70" fill="#1e3a5f"/>
+  <text x="360" y="60" text-anchor="middle" font-family="Georgia, serif" font-size="24" fill="#ffffff">Parkview High  ·  1st XI scorecard</text>
+  <text x="360" y="84" text-anchor="middle" font-family="Arial" font-size="13" fill="#dbeafe">School fixture  ·  sample data</text>
+  <text x="52" y="128" font-family="Arial" font-size="16">Parkview High vs Northcliff High</text>
+  <text x="52" y="152" font-family="Arial" font-size="13" fill="#5d6b65">Away  ·  25 overs  ·  Saturday schools league</text>
+  <text x="52" y="196" font-family="Arial" font-size="15" font-weight="bold" fill="#1e3a5f">Parkview batting (extract)</text>
+  <line x1="52" y1="206" x2="668" y2="206" stroke="#1e3a5f"/>
+  <text x="52" y="236" font-family="Arial" font-size="14">Lethabo Mahlangu</text>
+  <text x="280" y="236" font-family="Arial" font-size="13">c keeper b Adams</text>
+  <text x="500" y="236" font-family="Arial" font-size="14">57</text>
+  <text x="545" y="236" font-family="Arial" font-size="14">48</text>
+  <text x="590" y="236" font-family="Arial" font-size="14">6</text>
+  <text x="630" y="236" font-family="Arial" font-size="14">2</text>
+  <text x="52" y="262" font-family="Arial" font-size="13" fill="#5d6b65">R  B  4s  6s shown on the right  ·  SR 118.75</text>
+  <text x="52" y="310" font-family="Arial" font-size="15" font-weight="bold" fill="#1e3a5f">Parkview bowling (extract)</text>
+  <line x1="52" y1="320" x2="668" y2="320" stroke="#1e3a5f"/>
+  <text x="52" y="350" font-family="Arial" font-size="14">Lethabo Mahlangu</text>
+  <text x="360" y="350" font-family="Arial" font-size="14">5.0 ov</text>
+  <text x="450" y="350" font-family="Arial" font-size="14">24 runs</text>
+  <text x="560" y="350" font-family="Arial" font-size="14">2 wkts</text>
+  <text x="52" y="400" font-family="Arial" font-size="14">Result: Parkview won by 4 wickets</text>
+  <text x="52" y="740" font-family="Arial" font-size="12" fill="#5d6b65">Uploaded as a school match so academy stats include games outside the club.</text>
+  <text x="52" y="764" font-family="Arial" font-size="12" fill="#5d6b65">Made-up sample data for the MSD Academy demo.</text>
+</svg>

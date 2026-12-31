@@ -2,10 +2,14 @@
 (function () {
   'use strict';
 
-  var KEY = 'msdAcademyDemo.v1';
+  var KEY = 'msdAcademyDemo.v2';
   var ROLE_KEY = 'msdAcademyDemo.role';
+  var MEDIA_DB = 'msdAcademyDemoMedia';
   var SKILLS = ['Fitness', 'Technique', 'Teamwork', 'Attitude'];
   var SQUADS = ['U11', 'U13', 'U15', 'U17'];
+  var POSITIONS = ['Batter', 'Bowler', 'All-rounder', 'Wicket-keeper'];
+  var HOW_OUT = ['not out', 'bowled', 'caught', 'lbw', 'run out', 'stumped', 'hit wicket', 'retired'];
+  var VIDEO_TAGS = ['Technique', 'Footwork', 'Bowling', 'Fielding', 'Keeping', 'Fitness', 'Match moment'];
   var ROLES = {
     admin:  { label: 'Admin',  name: 'Naledi Mokoena',  sub: 'Club administrator' },
     coach:  { label: 'Coach',  name: 'Thabo Dlamini',   sub: 'Head coach · U13 & U15', coachId: 'c1' },
@@ -36,6 +40,26 @@
   function rand(n) { return 'R' + Math.round(n).toLocaleString('en-ZA').replace(/,/g, ' '); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function initials(n) { return n.split(/\s+/).map(function (w) { return w[0]; }).slice(0, 2).join('').toUpperCase(); }
+  function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
+  function oversToBalls(o) {
+    var n = Number(o) || 0;
+    var whole = Math.floor(n + 1e-9);
+    var balls = Math.round((n - whole) * 10);
+    if (balls > 5) balls = 5;
+    return whole * 6 + balls;
+  }
+  function ballsToOvers(b) { return Math.floor(b / 6) + (b % 6) / 10; }
+  function fmtOvers(o) { return (Number(o) || 0).toFixed(1); }
+  function fmtTime(sec) {
+    sec = Math.max(0, Math.floor(Number(sec) || 0));
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return m + ':' + String(s).padStart(2, '0');
+  }
+  function strikeRate(runs, balls) { return balls ? ((runs / balls) * 100).toFixed(1) : '—'; }
+  function batAvg(runs, inns, notOuts) { var d = inns - notOuts; return d > 0 ? (runs / d).toFixed(1) : (inns ? '—' : '—'); }
+  function economy(runs, overs) { var balls = oversToBalls(overs); return balls ? (runs / (balls / 6)).toFixed(2) : '—'; }
+  function bowlAvg(runs, wkts) { return wkts ? (runs / wkts).toFixed(1) : '—'; }
+  function bowlSR(overs, wkts) { var balls = oversToBalls(overs); return wkts ? (balls / wkts).toFixed(1) : '—'; }
 
   /* ---------------- sample data ---------------- */
   function seed() {
@@ -43,49 +67,48 @@
     var coaches = [
       { id: 'c1', name: 'Thabo Dlamini', squads: ['U13', 'U15'], speciality: 'Head coach', phone: '082 555 0142', email: 'thabo@msdacademy.example' },
       { id: 'c2', name: 'Ayanda Nkosi', squads: ['U11'], speciality: 'Youth development', phone: '073 555 0198', email: 'ayanda@msdacademy.example' },
-      { id: 'c3', name: 'Pieter van Wyk', squads: ['U17'], speciality: 'Fitness & conditioning', phone: '061 555 0177', email: 'pieter@msdacademy.example' },
-      { id: 'c4', name: 'Lerato Mokoena', squads: ['U13', 'U17'], speciality: 'Goalkeeper coach', phone: '079 555 0113', email: 'lerato@msdacademy.example' }
+      { id: 'c3', name: 'Pieter van Wyk', squads: ['U17'], speciality: 'Fast bowling & conditioning', phone: '061 555 0177', email: 'pieter@msdacademy.example' },
+      { id: 'c4', name: 'Lerato Mokoena', squads: ['U13', 'U17'], speciality: 'Wicket-keeping coach', phone: '079 555 0113', email: 'lerato@msdacademy.example' }
     ];
     var P = [
-      ['Lethabo Mahlangu', 'U15', 'Midfielder', 'Zanele Mahlangu', 7],
-      ['Sipho Ndlovu', 'U15', 'Striker', 'Bongani Ndlovu', 9],
-      ['Amahle Khumalo', 'U15', 'Defender', 'Nomvula Khumalo', 4],
-      ['Kagiso Sithole', 'U15', 'Goalkeeper', 'Tebogo Sithole', 1],
-      ['Naledi Radebe', 'U15', 'Winger', 'Dineo Radebe', 11],
-      ['Tumelo Molefe', 'U15', 'Defender', 'Kabelo Molefe', 5],
-      ['Kea Modise', 'U13', 'Midfielder', 'Refilwe Modise', 8],
-      ['Liam Botha', 'U13', 'Striker', 'Annelie Botha', 10],
-      ['Zola Mthembu', 'U13', 'Defender', 'Sibusiso Mthembu', 3],
-      ['Aphiwe Zulu', 'U13', 'Goalkeeper', 'Nokuthula Zulu', 1],
-      ['Ruan Jacobs', 'U17', 'Midfielder', 'Elize Jacobs', 6],
-      ['Thando Maseko', 'U17', 'Winger', 'Mbali Maseko', 7],
-      ['Owethu Cele', 'U11', 'Forward', 'Sanele Cele', 9],
-      ['Mpho Baloyi', 'U11', 'Defender', 'Tinyiko Baloyi', 2]
+      ['Lethabo Mahlangu', 'U15', 'All-rounder', 'Zanele Mahlangu', 7],
+      ['Sipho Ndlovu', 'U15', 'Batter', 'Bongani Ndlovu', 9],
+      ['Amahle Khumalo', 'U15', 'Bowler', 'Nomvula Khumalo', 4],
+      ['Kagiso Sithole', 'U15', 'Wicket-keeper', 'Tebogo Sithole', 1],
+      ['Naledi Radebe', 'U15', 'Batter', 'Dineo Radebe', 11],
+      ['Tumelo Molefe', 'U15', 'Bowler', 'Kabelo Molefe', 5],
+      ['Kea Modise', 'U13', 'All-rounder', 'Refilwe Modise', 8],
+      ['Liam Botha', 'U13', 'Batter', 'Annelie Botha', 10],
+      ['Zola Mthembu', 'U13', 'Bowler', 'Sibusiso Mthembu', 3],
+      ['Aphiwe Zulu', 'U13', 'Wicket-keeper', 'Nokuthula Zulu', 1],
+      ['Ruan Jacobs', 'U17', 'All-rounder', 'Elize Jacobs', 6],
+      ['Thando Maseko', 'U17', 'Batter', 'Mbali Maseko', 7],
+      ['Owethu Cele', 'U11', 'Batter', 'Sanele Cele', 9],
+      ['Mpho Baloyi', 'U11', 'Bowler', 'Tinyiko Baloyi', 2]
     ];
     var players = P.map(function (r, i) {
       return { id: 'p' + (i + 1), name: r[0], squad: r[1], position: r[2], parent: r[3], number: r[4],
         joined: iso(addDays(TODAY, -200 - i * 17)) };
     });
     var template = [
-      [0, '16:00', '17:30', 'U11', 'c2', 'Ball skills & fun games', 'Field B'],
-      [1, '16:00', '17:30', 'U13', 'c1', 'Passing & movement', 'Field A'],
-      [1, '17:30', '19:00', 'U15', 'c1', 'Technical drills', 'Field A'],
-      [2, '16:30', '18:00', 'U17', 'c3', 'Fitness & conditioning', 'Track'],
-      [3, '16:00', '17:30', 'U13', 'c1', 'Small-sided games', 'Field A'],
-      [3, '17:30', '19:00', 'U15', 'c1', 'Tactical shape', 'Field A'],
-      [4, '16:30', '18:00', 'U17', 'c3', 'Match preparation', 'Field A'],
-      [5, '09:00', '11:00', 'U15', 'c1', 'League match vs Riverside FC', 'Home ground'],
-      [5, '11:00', '12:30', 'U11', 'c2', 'Mini festival', 'Field B']
+      [0, '16:00', '17:30', 'U11', 'c2', 'Batting basics & fun games', 'Nets B', 'training'],
+      [1, '16:00', '17:30', 'U13', 'c1', 'Throw-downs & calling', 'Nets A', 'training'],
+      [1, '17:30', '19:00', 'U15', 'c1', 'Batting technique', 'Nets A', 'training'],
+      [2, '16:30', '18:00', 'U17', 'c3', 'Fitness & conditioning', 'Track', 'training'],
+      [3, '16:00', '17:30', 'U13', 'c1', 'Scenario nets', 'Nets A', 'training'],
+      [3, '17:30', '19:00', 'U15', 'c1', 'Fielding & catching', 'Oval', 'training'],
+      [4, '16:30', '18:00', 'U17', 'c3', 'Match preparation', 'Oval', 'training'],
+      [5, '09:00', '12:00', 'U15', 'c1', 'League match vs Riverside CC', 'Home oval', 'match'],
+      [5, '11:00', '12:30', 'U11', 'c2', 'Junior festival', 'Nets B', 'match']
     ];
     var sessions = [], n = 0;
     for (var w = -3; w <= 2; w++) {
       template.forEach(function (t) {
         var d = addDays(mon, w * 7 + t[0]);
         n++;
-        sessions.push({ id: 's' + n, date: iso(d), start: t[1], end: t[2], squad: t[3], coachId: t[4], title: t[5], venue: t[6] });
+        sessions.push({ id: 's' + n, date: iso(d), start: t[1], end: t[2], squad: t[3], coachId: t[4], title: t[5], venue: t[6], kind: t[7] });
       });
     }
-    // Attendance for past sessions
     var attendance = {};
     var pattern = ['present', 'present', 'present', 'late', 'present', 'absent', 'present', 'present', 'present', 'late'];
     sessions.forEach(function (s, si) {
@@ -98,12 +121,12 @@
       attendance[s.id] = rec;
     });
     var reports = [
-      { id: 'r1', playerId: 'p1', coachId: 'c1', date: iso(addDays(TODAY, -6)), ratings: { Fitness: 7, Technique: 8, Teamwork: 9, Attitude: 9 }, notes: 'Lethabo reads the game well and links defence to attack. Next focus: using the weaker left foot when turning under pressure.', goals: 'Practise left-foot passing 15 minutes, 3 times a week.' },
-      { id: 'r2', playerId: 'p1', coachId: 'c1', date: iso(addDays(TODAY, -48)), ratings: { Fitness: 6, Technique: 7, Teamwork: 8, Attitude: 8 }, notes: 'Good improvement in stamina since last term. Needs to communicate more when receiving the ball.', goals: 'Complete the endurance circuit at every session.' },
-      { id: 'r3', playerId: 'p2', coachId: 'c1', date: iso(addDays(TODAY, -9)), ratings: { Fitness: 8, Technique: 7, Teamwork: 6, Attitude: 7 }, notes: 'Sharp finisher. Could look for team-mates more often in the final third.', goals: 'Two-touch finishing drill.' },
-      { id: 'r4', playerId: 'p4', coachId: 'c4', date: iso(addDays(TODAY, -12)), ratings: { Fitness: 7, Technique: 8, Teamwork: 8, Attitude: 9 }, notes: 'Confident handling of crosses. Distribution with feet is improving.', goals: 'Work on throwing accuracy.' },
-      { id: 'r5', playerId: 'p7', coachId: 'c1', date: iso(addDays(TODAY, -15)), ratings: { Fitness: 6, Technique: 7, Teamwork: 8, Attitude: 9 }, notes: 'Enthusiastic and coachable. Keep building first touch.', goals: 'Wall passing at home.' },
-      { id: 'r6', playerId: 'p11', coachId: 'c3', date: iso(addDays(TODAY, -20)), ratings: { Fitness: 9, Technique: 7, Teamwork: 7, Attitude: 8 }, notes: 'Strong engine in midfield. Improve decision-making in tight spaces.', goals: 'Rondo drills twice a week.' }
+      { id: 'r1', playerId: 'p1', coachId: 'c1', date: iso(addDays(TODAY, -6)), ratings: { Fitness: 7, Technique: 8, Teamwork: 9, Attitude: 9 }, notes: 'Lethabo is reading length earlier and rotating strike well. Next focus: playing the short ball on the back foot without closing the face.', goals: 'Back-foot punch drill, 15 minutes, 3 times a week.' },
+      { id: 'r2', playerId: 'p1', coachId: 'c1', date: iso(addDays(TODAY, -48)), ratings: { Fitness: 6, Technique: 7, Teamwork: 8, Attitude: 8 }, notes: 'Good improvement in running between wickets. Needs to call louder when batting with a new partner.', goals: 'Complete the yo-yo running set at every session.' },
+      { id: 'r3', playerId: 'p2', coachId: 'c1', date: iso(addDays(TODAY, -9)), ratings: { Fitness: 8, Technique: 7, Teamwork: 6, Attitude: 7 }, notes: 'Clean striker of the ball. Could look to nudge singles more often in the middle overs.', goals: 'Two-run calling drill.' },
+      { id: 'r4', playerId: 'p4', coachId: 'c4', date: iso(addDays(TODAY, -12)), ratings: { Fitness: 7, Technique: 8, Teamwork: 8, Attitude: 9 }, notes: 'Confident takes down the leg side. Glove work standing up to the spinners is improving.', goals: 'Work on throwing to the bowler’s end.' },
+      { id: 'r5', playerId: 'p7', coachId: 'c1', date: iso(addDays(TODAY, -15)), ratings: { Fitness: 6, Technique: 7, Teamwork: 8, Attitude: 9 }, notes: 'Enthusiastic and coachable. Keep building a still head at the crease.', goals: 'Shadow batting at home.' },
+      { id: 'r6', playerId: 'p11', coachId: 'c3', date: iso(addDays(TODAY, -20)), ratings: { Fitness: 9, Technique: 7, Teamwork: 7, Attitude: 8 }, notes: 'Strong engine through a long spell. Improve yorker accuracy at the death.', goals: 'Yorker target practice twice a week.' }
     ];
     var fees = [];
     var months = [monthKey(new Date(TODAY.getFullYear(), TODAY.getMonth() - 1, 1)), monthKey(TODAY)];
@@ -113,7 +136,7 @@
       months.forEach(function (m, mi) {
         fid++;
         var paid;
-        if (p.id === 'p1') paid = mi === 0; // demo child: last month paid, this month due
+        if (p.id === 'p1') paid = mi === 0;
         else paid = mi === 0 ? i % 5 !== 3 : i % 3 === 0;
         fees.push({ id: 'f' + fid, playerId: p.id, month: m, amount: amount, status: paid ? 'paid' : 'due',
           paidOn: paid ? m + '-' + String(3 + (i % 9)).padStart(2, '0') : null, method: paid ? (i % 2 ? 'EFT' : 'Cash') : null });
@@ -122,10 +145,188 @@
     var announcements = [
       { id: 'a1', title: 'Holiday training schedule', body: 'Training continues through the school holidays on Tuesdays and Thursdays only. Please confirm attendance with your coach.', audience: 'All', author: 'Naledi Mokoena', date: iso(addDays(TODAY, -1)) },
       { id: 'a2', title: 'Monthly fees reminder', body: 'Monthly fees are due by the 7th. Please use the player name as the EFT reference.', audience: 'Parents', author: 'Naledi Mokoena', date: iso(addDays(TODAY, -4)) },
-      { id: 'a3', title: 'U15 league match on Saturday', body: 'Kick-off at 09:00 at the home ground. Players to arrive by 08:15 in full kit.', audience: 'U15', author: 'Thabo Dlamini', date: iso(addDays(TODAY, -6)) },
-      { id: 'a4', title: 'New kit collection', body: 'New training tops can be collected from the club office after Tuesday practice.', audience: 'All', author: 'Naledi Mokoena', date: iso(addDays(TODAY, -10)) }
+      { id: 'a3', title: 'U15 league match on Saturday', body: 'First ball at 09:00 at the home oval. Players to arrive by 08:15 in full whites.', audience: 'U15', author: 'Thabo Dlamini', date: iso(addDays(TODAY, -6)) },
+      { id: 'a4', title: 'New kit collection', body: 'New training tops can be collected from the club office after Tuesday nets.', audience: 'All', author: 'Naledi Mokoena', date: iso(addDays(TODAY, -10)) }
     ];
-    return { coaches: coaches, players: players, sessions: sessions, attendance: attendance, reports: reports, fees: fees, announcements: announcements, seq: 100 };
+
+    var lastSat = iso(addDays(mon, -2));
+    var schoolDay = iso(addDays(TODAY, -9));
+    var friendlyDay = iso(addDays(TODAY, -16));
+    var u17Match = iso(addDays(TODAY, -23));
+    var scorecards = [
+      {
+        id: 'sc1', date: lastSat, opponent: 'Riverside CC', venue: 'Home oval', competition: 'Club', format: 'T20',
+        squad: 'U15', title: 'U15 vs Riverside CC', result: 'MSD won by 18 runs',
+        fileName: 'u15-riverside.svg', fileKind: 'image', src: 'assets/scorecards/u15-riverside.svg', mediaId: null,
+        notes: 'Club league. Sample scorecard photo stored with the demo.',
+        batting: [
+          { playerId: 'p1', runs: 42, balls: 31, fours: 5, sixes: 1, howOut: 'caught', notOut: false, catches: 0, stumpings: 0, runOuts: 0 },
+          { playerId: 'p2', runs: 28, balls: 22, fours: 3, sixes: 1, howOut: 'bowled', notOut: false, catches: 1, stumpings: 0, runOuts: 0 },
+          { playerId: 'p3', runs: 11, balls: 14, fours: 1, sixes: 0, howOut: 'lbw', notOut: false, catches: 0, stumpings: 0, runOuts: 0 },
+          { playerId: 'p5', runs: 19, balls: 18, fours: 2, sixes: 0, howOut: 'caught', notOut: false, catches: 0, stumpings: 0, runOuts: 0 },
+          { playerId: 'p4', runs: 16, balls: 12, fours: 1, sixes: 0, howOut: 'not out', notOut: true, catches: 1, stumpings: 1, runOuts: 0 },
+          { playerId: 'p6', runs: 7, balls: 9, fours: 0, sixes: 0, howOut: 'run out', notOut: false, catches: 0, stumpings: 0, runOuts: 0 }
+        ],
+        bowling: [
+          { playerId: 'p3', overs: 4, maidens: 0, runs: 22, wickets: 2, wides: 1, noBalls: 0 },
+          { playerId: 'p6', overs: 4, maidens: 1, runs: 18, wickets: 3, wides: 0, noBalls: 0 },
+          { playerId: 'p1', overs: 3, maidens: 0, runs: 21, wickets: 1, wides: 2, noBalls: 0 }
+        ],
+        extras: 9, total: 132, wickets: 5, overs: 20
+      },
+      {
+        id: 'sc2', date: schoolDay, opponent: 'Northcliff High', venue: 'Away', competition: 'School', format: '25 overs',
+        squad: 'U15', title: 'Parkview High vs Northcliff High', result: 'Parkview won by 4 wickets',
+        fileName: 'lethabo-school.svg', fileKind: 'image', src: 'assets/scorecards/lethabo-school.svg', mediaId: null,
+        notes: 'School match entered so academy stats include games outside the club.',
+        batting: [
+          { playerId: 'p1', runs: 57, balls: 48, fours: 6, sixes: 2, howOut: 'caught', notOut: false, catches: 1, stumpings: 0, runOuts: 0 }
+        ],
+        bowling: [
+          { playerId: 'p1', overs: 5, maidens: 0, runs: 24, wickets: 2, wides: 1, noBalls: 0 }
+        ],
+        extras: 8, total: 168, wickets: 6, overs: 25
+      },
+      {
+        id: 'sc3', date: friendlyDay, opponent: 'Eastcliff U13', venue: 'Nets ground', competition: 'Friendly', format: '15 overs',
+        squad: 'U13', title: 'MSD U13 vs Eastcliff U13', result: 'MSD won by 7 runs',
+        fileName: 'u13-friendly.svg', fileKind: 'image', src: 'assets/scorecards/u13-friendly.svg', mediaId: null,
+        notes: 'Midweek friendly.',
+        batting: [
+          { playerId: 'p8', runs: 34, balls: 27, fours: 4, sixes: 1, howOut: 'caught', notOut: false, catches: 0, stumpings: 0, runOuts: 0 },
+          { playerId: 'p7', runs: 21, balls: 19, fours: 2, sixes: 0, howOut: 'bowled', notOut: false, catches: 1, stumpings: 0, runOuts: 0 },
+          { playerId: 'p9', runs: 18, balls: 14, fours: 1, sixes: 1, howOut: 'not out', notOut: true, catches: 0, stumpings: 0, runOuts: 0 },
+          { playerId: 'p10', runs: 9, balls: 11, fours: 0, sixes: 0, howOut: 'run out', notOut: false, catches: 1, stumpings: 1, runOuts: 0 }
+        ],
+        bowling: [
+          { playerId: 'p9', overs: 3, maidens: 0, runs: 16, wickets: 2, wides: 0, noBalls: 0 },
+          { playerId: 'p7', overs: 3, maidens: 0, runs: 19, wickets: 1, wides: 1, noBalls: 0 },
+          { playerId: 'p10', overs: 2, maidens: 0, runs: 14, wickets: 0, wides: 0, noBalls: 1 }
+        ],
+        extras: 6, total: 98, wickets: 4, overs: 15
+      },
+      {
+        id: 'sc4', date: u17Match, opponent: 'Hillcrest CC', venue: 'Away', competition: 'Club', format: 'T20',
+        squad: 'U17', title: 'U17 vs Hillcrest CC', result: 'Hillcrest won by 12 runs',
+        fileName: '', fileKind: '', src: '', mediaId: null,
+        notes: 'Entered from the paper scorecard. No photo attached.',
+        batting: [
+          { playerId: 'p11', runs: 31, balls: 24, fours: 3, sixes: 1, howOut: 'caught', notOut: false, catches: 1, stumpings: 0, runOuts: 0 },
+          { playerId: 'p12', runs: 44, balls: 33, fours: 5, sixes: 1, howOut: 'bowled', notOut: false, catches: 0, stumpings: 0, runOuts: 0 }
+        ],
+        bowling: [
+          { playerId: 'p11', overs: 4, maidens: 0, runs: 27, wickets: 2, wides: 1, noBalls: 0 }
+        ],
+        extras: 7, total: 121, wickets: 7, overs: 20
+      }
+    ];
+
+    var slots = [];
+    var sid = 0;
+    var slotPlan = [
+      ['c1', 1, '15:00', '15:45', 350, 'Nets A', 'Batting'],
+      ['c1', 2, '15:00', '16:00', 450, 'Nets A', 'All-round skills'],
+      ['c1', 4, '14:30', '15:15', 350, 'Nets A', 'Spin bowling'],
+      ['c2', 1, '14:30', '15:15', 300, 'Nets B', 'Junior batting'],
+      ['c3', 2, '15:30', '16:30', 450, 'Indoor centre', 'Fast bowling'],
+      ['c3', 5, '15:00', '15:45', 350, 'Indoor centre', 'Conditioning'],
+      ['c4', 3, '15:00', '15:45', 350, 'Nets A', 'Wicket-keeping'],
+      ['c1', 8, '15:00', '15:45', 350, 'Nets A', 'Batting'],
+      ['c1', 9, '15:00', '16:00', 450, 'Nets A', 'Match awareness'],
+      ['c4', 10, '15:00', '15:45', 350, 'Nets A', 'Wicket-keeping']
+    ];
+    slotPlan.forEach(function (t) {
+      sid++;
+      slots.push({ id: 'sl' + sid, coachId: t[0], date: iso(addDays(TODAY, t[1])), start: t[2], end: t[3], price: t[4], venue: t[5], focus: t[6] });
+    });
+    var bookings = [
+      { id: 'bk1', slotId: 'sl1', playerId: 'p2', coachId: 'c1', date: iso(addDays(TODAY, 1)), start: '15:00', end: '15:45', price: 350, status: 'booked', paid: true, paidOn: iso(addDays(TODAY, -1)), method: 'Demo card', focus: 'Batting', notes: 'Work on driving through the covers.' },
+      { id: 'bk2', slotId: null, playerId: 'p1', coachId: 'c1', date: iso(addDays(TODAY, -5)), start: '15:00', end: '15:45', price: 350, status: 'completed', paid: true, paidOn: iso(addDays(TODAY, -6)), method: 'Demo EFT', focus: 'Batting', notes: 'Back-foot punch session.' },
+      { id: 'bk3', slotId: null, playerId: 'p7', coachId: 'c1', date: iso(addDays(TODAY, 3)), start: '16:15', end: '17:00', price: 350, status: 'booked', paid: true, paidOn: TODAY_ISO, method: 'Demo card', focus: 'All-round skills', notes: '' }
+    ];
+
+    var videos = [
+      {
+        id: 'v1', title: 'U15 batting nets – cover drive', playerId: 'p1', squad: 'U15', coachId: 'c1',
+        date: iso(addDays(TODAY, -3)), kind: 'training', source: 'file', src: 'assets/videos/u15-batting-nets.mp4',
+        poster: 'assets/posters/u15-batting-nets.jpg', fileName: 'u15-batting-nets.mp4', mediaId: null, link: '',
+        notes: [
+          { id: 'vn1', time: 2.4, tag: 'Footwork', text: 'Head falls to the off side as the front foot lands. Stay taller through the drive.', author: 'Thabo Dlamini', date: iso(addDays(TODAY, -3)) },
+          { id: 'vn2', time: 7.1, tag: 'Technique', text: 'Better shape on this ball: full face, high elbow, and a still head.', author: 'Thabo Dlamini', date: iso(addDays(TODAY, -2)) }
+        ]
+      },
+      {
+        id: 'v2', title: 'U15 vs Riverside CC – middle overs', playerId: 'p1', squad: 'U15', coachId: 'c1',
+        date: lastSat, kind: 'match', source: 'file', src: 'assets/videos/u15-riverside-match.mp4',
+        poster: 'assets/posters/u15-riverside-match.jpg', fileName: 'u15-riverside-match.mp4', mediaId: null, link: '',
+        notes: [
+          { id: 'vn3', time: 4.0, tag: 'Match moment', text: 'Good decision to nurdle the spinner into the gap and keep strike.', author: 'Thabo Dlamini', date: lastSat },
+          { id: 'vn4', time: 9.5, tag: 'Bowling', text: 'When you come on, hit the top of off. The first ball drifted onto the pads.', author: 'Thabo Dlamini', date: lastSat }
+        ]
+      },
+      {
+        id: 'v3', title: 'U13 fielding drill – catching', playerId: 'p7', squad: 'U13', coachId: 'c1',
+        date: iso(addDays(TODAY, -8)), kind: 'training', source: 'file', src: 'assets/videos/u13-fielding.mp4',
+        poster: 'assets/posters/u13-fielding.jpg', fileName: 'u13-fielding.mp4', mediaId: null, link: '',
+        notes: [
+          { id: 'vn5', time: 3.2, tag: 'Fielding', text: 'Watch the ball all the way into the hands. Soft hands on the high catch.', author: 'Thabo Dlamini', date: iso(addDays(TODAY, -8)) }
+        ]
+      }
+    ];
+
+    return {
+      coaches: coaches, players: players, sessions: sessions, attendance: attendance, reports: reports, fees: fees,
+      announcements: announcements, scorecards: scorecards, slots: slots, bookings: bookings, videos: videos, seq: 200
+    };
+  }
+
+  /* ---------------- media store (browser only) ---------------- */
+  var mediaUrls = {};
+  function openMediaDb(cb) {
+    if (!window.indexedDB) { cb(null); return; }
+    var req = indexedDB.open(MEDIA_DB, 1);
+    req.onupgradeneeded = function () { req.result.createObjectStore('files'); };
+    req.onsuccess = function () { cb(req.result); };
+    req.onerror = function () { cb(null); };
+  }
+  function saveMedia(id, blob, cb) {
+    openMediaDb(function (mdb) {
+      if (!mdb) { cb && cb(); return; }
+      var tx = mdb.transaction('files', 'readwrite');
+      tx.objectStore('files').put(blob, id);
+      tx.oncomplete = function () { cb && cb(); };
+      tx.onerror = function () { cb && cb(); };
+    });
+  }
+  function loadMediaUrl(id, cb) {
+    if (!id) { cb(null); return; }
+    if (mediaUrls[id]) { cb(mediaUrls[id]); return; }
+    openMediaDb(function (mdb) {
+      if (!mdb) { cb(null); return; }
+      var tx = mdb.transaction('files', 'readonly');
+      var req = tx.objectStore('files').get(id);
+      req.onsuccess = function () {
+        if (!req.result) { cb(null); return; }
+        mediaUrls[id] = URL.createObjectURL(req.result);
+        cb(mediaUrls[id]);
+      };
+      req.onerror = function () { cb(null); };
+    });
+  }
+  function clearMedia() {
+    Object.keys(mediaUrls).forEach(function (k) { try { URL.revokeObjectURL(mediaUrls[k]); } catch (e) { /* ignore */ } });
+    mediaUrls = {};
+    if (!window.indexedDB) return;
+    try { indexedDB.deleteDatabase(MEDIA_DB); } catch (e) { /* ignore */ }
+  }
+  function hydrateMedia() {
+    document.querySelectorAll('[data-media-id]').forEach(function (el) {
+      loadMediaUrl(el.getAttribute('data-media-id'), function (url) {
+        if (!url) return;
+        if (el.tagName === 'A') el.href = url;
+        else el.src = url;
+      });
+    });
   }
 
   /* ---------------- state ---------------- */
@@ -136,17 +337,36 @@
   }
   function save(d) { try { localStorage.setItem(KEY, JSON.stringify(d || db)); } catch (e) { /* storage unavailable */ } }
   db = load();
+  if (!db.scorecards) db.scorecards = [];
+  if (!db.slots) db.slots = [];
+  if (!db.bookings) db.bookings = [];
+  if (!db.videos) db.videos = [];
   var role = null;
   try { role = localStorage.getItem(ROLE_KEY); } catch (e) { /* ignore */ }
   if (!ROLES[role]) role = null;
 
-  var ui = { authTab: 'signin', playerQuery: '', playerSquad: 'all', coachQuery: '', peopleTab: 'players', weekOffset: 0, reportPlayer: 'all', feeFilter: 'all', roll: null, menuOpen: false };
+  var ui = {
+    authTab: 'signin', playerQuery: '', playerSquad: 'all', coachQuery: '', peopleTab: 'players', weekOffset: 0,
+    reportPlayer: 'all', feeFilter: 'all', roll: null, menuOpen: false,
+    statsTab: 'cards', statsPlayer: 'all', statsComp: 'all',
+    bookCoach: 'all', calView: 'week', calCoach: 'all', calSquad: 'all', calMonth: 0,
+    videoFilter: 'all', scoreDraft: null, pendingScoreFile: null, pendingVideoFile: null
+  };
 
-  function nextId(prefix) { db.seq = (db.seq || 100) + 1; return prefix + db.seq; }
+  function nextId(prefix) { db.seq = (db.seq || 200) + 1; return prefix + db.seq; }
   function player(id) { return db.players.find(function (p) { return p.id === id; }); }
   function coach(id) { return db.coaches.find(function (c) { return c.id === id; }); }
   function squadPlayers(sq) { return db.players.filter(function (p) { return p.squad === sq; }); }
   function coachName(id) { var c = coach(id); return c ? c.name : 'Coach'; }
+  function myPlayerId() { return (role === 'player' || role === 'parent') ? ROLES[role].playerId : null; }
+  function myCoachId() { return role === 'coach' ? ROLES.coach.coachId : null; }
+  function visiblePlayers() {
+    if (role === 'coach') { var sq = coach(myCoachId()).squads; return db.players.filter(function (p) { return sq.indexOf(p.squad) >= 0; }); }
+    if (role === 'player' || role === 'parent') { var p = player(myPlayerId()); return p ? [p] : []; }
+    return db.players.slice();
+  }
+  function canSeePlayer(pid) { return visiblePlayers().some(function (p) { return p.id === pid; }); }
+  function sessionKind(s) { return s.kind || (/match|festival/i.test(s.title) ? 'match' : 'training'); }
 
   function attendanceStats(playerId) {
     var c = { present: 0, late: 0, absent: 0 };
@@ -183,6 +403,89 @@
       return a.audience === 'All' || aud.indexOf(a.audience) >= 0;
     }).sort(function (a, b) { return b.date.localeCompare(a.date); });
   }
+  function scorecardsVisible() {
+    return db.scorecards.filter(function (sc) {
+      if (role === 'admin') return true;
+      var ids = visiblePlayers().map(function (p) { return p.id; });
+      var inBat = (sc.batting || []).some(function (r) { return ids.indexOf(r.playerId) >= 0; });
+      var inBowl = (sc.bowling || []).some(function (r) { return ids.indexOf(r.playerId) >= 0; });
+      if (role === 'coach') return inBat || inBowl || (coach(myCoachId()).squads.indexOf(sc.squad) >= 0);
+      return inBat || inBowl;
+    }).sort(function (a, b) { return b.date.localeCompare(a.date); });
+  }
+  function playerStats(pid) {
+    var bat = { inns: 0, runs: 0, balls: 0, fours: 0, sixes: 0, hs: 0, notOuts: 0, catches: 0, stumpings: 0, runOuts: 0 };
+    var bowl = { inns: 0, balls: 0, maidens: 0, runs: 0, wickets: 0, bestW: -1, bestR: 999 };
+    db.scorecards.forEach(function (sc) {
+      (sc.batting || []).forEach(function (r) {
+        if (r.playerId !== pid) return;
+        bat.inns++; bat.runs += num(r.runs); bat.balls += num(r.balls); bat.fours += num(r.fours); bat.sixes += num(r.sixes);
+        if (num(r.runs) > bat.hs) bat.hs = num(r.runs);
+        if (r.notOut || r.howOut === 'not out') bat.notOuts++;
+        bat.catches += num(r.catches); bat.stumpings += num(r.stumpings); bat.runOuts += num(r.runOuts);
+      });
+      (sc.bowling || []).forEach(function (r) {
+        if (r.playerId !== pid) return;
+        bowl.inns++; bowl.balls += oversToBalls(r.overs); bowl.maidens += num(r.maidens); bowl.runs += num(r.runs); bowl.wickets += num(r.wickets);
+        if (num(r.wickets) > bowl.bestW || (num(r.wickets) === bowl.bestW && num(r.runs) < bowl.bestR)) { bowl.bestW = num(r.wickets); bowl.bestR = num(r.runs); }
+      });
+      (sc.batting || []).forEach(function (r) {
+        if (r.playerId !== pid) return;
+        /* fielding already counted on batting rows */
+      });
+    });
+    bowl.overs = ballsToOvers(bowl.balls);
+    return { bat: bat, bowl: bowl };
+  }
+  function slotTaken(slotId) {
+    return db.bookings.some(function (b) { return b.slotId === slotId && b.status !== 'cancelled'; });
+  }
+  function openSlots() {
+    return db.slots.filter(function (s) { return s.date >= TODAY_ISO && !slotTaken(s.id); })
+      .sort(function (a, b) { return (a.date + a.start).localeCompare(b.date + b.start); });
+  }
+  function bookingsVisible() {
+    return db.bookings.filter(function (b) {
+      if (role === 'admin') return true;
+      if (role === 'coach') return b.coachId === myCoachId();
+      return b.playerId === myPlayerId();
+    }).sort(function (a, b) { return (b.date + b.start).localeCompare(a.date + a.start); });
+  }
+  function bookingIncome() {
+    return db.bookings.filter(function (b) { return b.paid && b.status !== 'cancelled'; }).reduce(function (t, b) { return t + num(b.price); }, 0);
+  }
+  function videosVisible() {
+    return db.videos.filter(function (v) {
+      if (role === 'admin') return true;
+      if (role === 'coach') { var sq = coach(myCoachId()).squads; return v.coachId === myCoachId() || sq.indexOf(v.squad) >= 0; }
+      return v.playerId === myPlayerId();
+    }).sort(function (a, b) { return b.date.localeCompare(a.date); });
+  }
+  function calendarEvents() {
+    var events = [];
+    db.sessions.forEach(function (s) {
+      events.push({ id: s.id, type: sessionKind(s) === 'match' ? 'match' : 'train', date: s.date, start: s.start, end: s.end, title: s.title, squad: s.squad, coachId: s.coachId, venue: s.venue, session: s });
+    });
+    db.bookings.forEach(function (b) {
+      if (b.status === 'cancelled') return;
+      var p = player(b.playerId);
+      events.push({ id: b.id, type: 'one', date: b.date, start: b.start, end: b.end, title: '1-on-1 · ' + (p ? p.name : 'Player'), squad: p ? p.squad : '', coachId: b.coachId, venue: b.focus || 'Private session', booking: b });
+    });
+    return events.filter(function (ev) {
+      if (ui.calCoach !== 'all' && ev.coachId !== ui.calCoach) return false;
+      if (ui.calSquad !== 'all' && ev.squad !== ui.calSquad) return false;
+      if (role === 'coach' && ui.calCoach === 'all' && ui.calSquad === 'all') {
+        var sq = coach(myCoachId()).squads;
+        if (ev.coachId !== myCoachId() && sq.indexOf(ev.squad) < 0) return false;
+      }
+      if (role === 'player' || role === 'parent') {
+        var p = player(myPlayerId());
+        if (ev.type === 'one') return ev.booking && ev.booking.playerId === p.id;
+        return ev.squad === p.squad;
+      }
+      return true;
+    }).sort(function (a, b) { return (a.date + a.start).localeCompare(b.date + b.start); });
+  }
 
   /* ---------------- icons ---------------- */
   var ICONS = {
@@ -197,7 +500,10 @@
     plus: '<path d="M12 5v14M5 12h14"/>',
     shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
     star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
-    more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>'
+    more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
+    video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>',
+    book: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v18"/><path d="M12 8h5M12 12h5"/>',
+    bat: '<path d="M14 4l6 6-9 9H5v-6z"/><path d="M14 4l2-2 6 6-2 2"/>'
   };
   function icon(n) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[n] || '') + '</svg>'; }
   function crest(cls) {
@@ -206,10 +512,10 @@
 
   /* ---------------- routing ---------------- */
   var NAV = {
-    admin:  [['home', 'Dashboard', 'home'], ['people', 'Players & coaches', 'users'], ['schedule', 'Schedule', 'calendar'], ['reports', 'Reports', 'chart'], ['fees', 'Fees', 'money'], ['announcements', 'Announcements', 'megaphone']],
-    coach:  [['home', 'Dashboard', 'home'], ['schedule', 'Schedule', 'calendar'], ['attendance', 'Attendance', 'check'], ['squad', 'My squads', 'users'], ['reports', 'Reports', 'chart']],
-    player: [['home', 'Dashboard', 'home'], ['schedule', 'My schedule', 'calendar'], ['attendance', 'Attendance', 'check'], ['reports', 'My reports', 'chart'], ['announcements', 'Announcements', 'megaphone']],
-    parent: [['home', 'Dashboard', 'home'], ['schedule', 'Schedule', 'calendar'], ['attendance', 'Attendance', 'check'], ['reports', 'Reports', 'chart'], ['fees', 'Fees', 'money']]
+    admin:  [['home', 'Dashboard', 'home'], ['calendar', 'Calendar', 'calendar'], ['stats', 'Scorecards', 'bat'], ['bookings', '1-on-1', 'book'], ['people', 'Players & coaches', 'users'], ['videos', 'Videos', 'video'], ['schedule', 'Schedule', 'calendar'], ['reports', 'Reports', 'chart'], ['fees', 'Fees', 'money'], ['announcements', 'Announcements', 'megaphone']],
+    coach:  [['home', 'Dashboard', 'home'], ['calendar', 'Calendar', 'calendar'], ['bookings', '1-on-1', 'book'], ['stats', 'Scorecards', 'bat'], ['videos', 'Videos', 'video'], ['schedule', 'Schedule', 'calendar'], ['attendance', 'Attendance', 'check'], ['squad', 'My squads', 'users'], ['reports', 'Reports', 'chart']],
+    player: [['home', 'Dashboard', 'home'], ['calendar', 'Calendar', 'calendar'], ['stats', 'My stats', 'bat'], ['bookings', 'Book 1-on-1', 'book'], ['videos', 'Videos', 'video'], ['schedule', 'My schedule', 'calendar'], ['attendance', 'Attendance', 'check'], ['reports', 'My reports', 'chart'], ['announcements', 'Announcements', 'megaphone']],
+    parent: [['home', 'Dashboard', 'home'], ['calendar', 'Calendar', 'calendar'], ['stats', 'Stats', 'bat'], ['bookings', 'Book 1-on-1', 'book'], ['videos', 'Videos', 'video'], ['schedule', 'Schedule', 'calendar'], ['attendance', 'Attendance', 'check'], ['reports', 'Reports', 'chart'], ['fees', 'Fees', 'money']]
   };
   function route() {
     var h = (location.hash || '').replace(/^#\/?/, '');
@@ -232,6 +538,7 @@
     var html = topbar() + switchbar() + '<div class="layout">' + sidebar(nav, r.page) + '<main class="main" id="main">' + body(r) +
       '<p class="footer-note">MSD Academy demo · sample data only · changes are saved in this browser</p></main></div>' + bottomnav(nav, r.page);
     app.innerHTML = html;
+    hydrateMedia();
   }
 
   /* ---------------- landing ---------------- */
@@ -239,7 +546,7 @@
     var roles = [
       ['admin', 'shield', 'Admin', 'Club overview, people, fees'],
       ['coach', 'whistle', 'Coach', 'Sessions, roll-call, reports'],
-      ['player', 'star', 'Player', 'Schedule, attendance, progress'],
+      ['player', 'star', 'Player', 'Schedule, stats, progress'],
       ['parent', 'users', 'Parent', 'Child progress and fees']
     ];
     var form = ui.authTab === 'signin'
@@ -252,10 +559,10 @@
         '<div class="field"><label for="rg-email">Email</label><input id="rg-email" type="email" placeholder="you@example.com"></div>' +
         '<div class="field"><label for="rg-pass">Create password</label><input id="rg-pass" type="password" placeholder="Demo only"></div>' +
         '<button class="btn btn-primary btn-block" type="submit">Create account</button><p class="small muted" style="margin-top:8px">Demo only: no account is really created. You’ll be taken to the chosen dashboard.</p></form>';
-    return '<div class="landing"><header class="hero"><div class="brand">' + crest() + '<div><div class="brand-name">MSD Academy</div><div class="brand-sub">Youth sports club management</div></div></div>' +
-      '<h1>Players, coaches, training and fees in one place.</h1><p class="lead">Schedules, attendance, development reports and payments for the whole club, on any phone.</p>' +
-      '<div class="chips"><span class="chip">4 roles</span><span class="chip">Attendance roll-call</span><span class="chip">Development reports</span><span class="chip">Fees in rand</span></div></header>' +
-      '<div class="landing-main"><div class="demo-note"><span aria-hidden="true">ℹ️</span><div><b>Demo with sample data</b>This is a clickable mock-up. All players, coaches, fees and reports are made-up examples, and anything you change stays in your own browser.</div></div>' +
+    return '<div class="landing"><header class="hero"><div class="brand">' + crest() + '<div><div class="brand-name">MSD Academy</div><div class="brand-sub">Youth cricket academy management</div></div></div>' +
+      '<h1>Players, coaches, training and fees in one place.</h1><p class="lead">Schedules, attendance, scorecards, 1-on-1 bookings and payments for the whole club, on any phone.</p>' +
+      '<div class="chips"><span class="chip">4 roles</span><span class="chip">Scorecards & stats</span><span class="chip">1-on-1 booking</span><span class="chip">Fees in rand</span></div></header>' +
+      '<div class="landing-main"><div class="demo-note"><span aria-hidden="true">ℹ️</span><div><b>Demo with sample data</b>This is a clickable mock-up. All players, coaches, fees, scorecards, bookings and reports are made-up examples, and anything you change stays in your own browser. Uploads never leave this device, and demo payments are not charged.</div></div>' +
       '<section class="card"><div class="card-head"><h2>Try a dashboard</h2><span class="badge b-ok">One tap</span></div><div class="role-grid">' +
       roles.map(function (r) { return '<button class="role-btn" data-action="demo" data-role="' + r[0] + '"><span class="ico">' + icon(r[1]) + '</span><strong>' + r[2] + '</strong><span>' + r[3] + '</span></button>'; }).join('') +
       '</div></section>' +
@@ -281,8 +588,9 @@
     var items = nav.slice(0, 4);
     var more = nav.length > 4;
     return '<nav class="bottomnav" aria-label="Main">' + items.map(function (n) {
-      var cur = page === n[0] || (more && nav.slice(4).some(function (m) { return m[0] === page; }) && n === items[3] && false);
-      return '<button data-action="nav" data-page="' + n[0] + '"' + (cur ? ' aria-current="page"' : '') + '>' + icon(n[2]) + n[1].replace('Players & coaches', 'People') + '</button>';
+      var cur = page === n[0];
+      var label = n[1].replace('Players & coaches', 'People').replace('Book 1-on-1', 'Book').replace('Scorecards', 'Stats').replace('My stats', 'Stats');
+      return '<button data-action="nav" data-page="' + n[0] + '"' + (cur ? ' aria-current="page"' : '') + '>' + icon(n[2]) + label + '</button>';
     }).join('') + (more ? '<button data-action="more"' + (nav.slice(4).some(function (m) { return m[0] === page; }) ? ' aria-current="page"' : '') + '>' + icon('more') + 'More</button>' : '') + '</nav>';
   }
   function closeMenu() { var m = document.getElementById('menu'); if (m) m.remove(); ui.menuOpen = false; }
@@ -308,6 +616,12 @@
     var d = parseISO(s.date);
     return '<div class="item"><div class="pic sq"><b>' + d.getDate() + '</b><span>' + MON[d.getMonth()] + '</span></div><div class="grow"><div class="t">' + esc(s.title) + '</div>' +
       '<div class="s">' + relDay(s.date) + ' · ' + s.start + '–' + s.end + ' · ' + esc(s.squad) + ' · ' + esc(s.venue) + '</div><div class="s">' + esc(coachName(s.coachId)) + '</div></div>' + (actionHtml || '') + '</div>';
+  }
+  function bookingItem(b, actionHtml) {
+    var p = player(b.playerId), d = parseISO(b.date);
+    return '<div class="item"><div class="pic sq"><b>' + d.getDate() + '</b><span>' + MON[d.getMonth()] + '</span></div><div class="grow"><div class="t">1-on-1 · ' + esc(p ? p.name : 'Player') + '</div>' +
+      '<div class="s">' + relDay(b.date) + ' · ' + b.start + '–' + b.end + ' · ' + esc(coachName(b.coachId)) + '</div><div class="s">' + esc(b.focus || 'Private session') + ' · ' + rand(b.price) + '</div></div>' +
+      (actionHtml || (b.paid ? '<span class="badge b-ok">Paid demo</span>' : '<span class="badge b-warn">Unpaid</span>')) + '</div>';
   }
   function announceList(list, limit) {
     if (!list.length) return '<div class="empty">No announcements yet.</div>';
@@ -347,6 +661,25 @@
     }).join('') + '</div>';
   }
   function feeBadge(f) { return f.status === 'paid' ? '<span class="badge b-ok">Paid</span>' : '<span class="badge b-bad">Due</span>'; }
+  function statsSnapshot(pid) {
+    var st = playerStats(pid);
+    return '<div class="mini-stats">' +
+      '<div><div class="k">Runs</div><div class="v">' + st.bat.runs + '</div></div>' +
+      '<div><div class="k">Bat avg</div><div class="v">' + batAvg(st.bat.runs, st.bat.inns, st.bat.notOuts) + '</div></div>' +
+      '<div><div class="k">SR</div><div class="v">' + strikeRate(st.bat.runs, st.bat.balls) + '</div></div>' +
+      '<div><div class="k">Wkts</div><div class="v">' + st.bowl.wickets + '</div></div>' +
+      '<div><div class="k">Econ</div><div class="v">' + economy(st.bowl.runs, st.bowl.overs) + '</div></div>' +
+      '<div><div class="k">Catches</div><div class="v">' + st.bat.catches + '</div></div></div>';
+  }
+  function upcomingBookings(filterFn, limit) {
+    return db.bookings.filter(function (b) { return b.status !== 'cancelled' && b.date >= TODAY_ISO && (!filterFn || filterFn(b)); })
+      .sort(function (a, b) { return (a.date + a.start).localeCompare(b.date + b.start); }).slice(0, limit || 4);
+  }
+  function mediaAttr(item, kind) {
+    if (item.mediaId) return ' data-media-id="' + esc(item.mediaId) + '"';
+    if (item.src) return ' src="' + esc(item.src) + '"';
+    return '';
+  }
 
   /* ---------------- ADMIN ---------------- */
   var PAGES = {};
@@ -355,16 +688,21 @@
     db.fees.forEach(function (f) { if (f.status === 'paid') collected += f.amount; else outstanding += f.amount; });
     var dueCount = db.fees.filter(function (f) { return f.status !== 'paid'; }).length;
     var next = upcoming().slice(0, 3);
+    var income = bookingIncome();
     return pageHead('Admin dashboard', 'Club overview for ' + fmtLong(TODAY_ISO)) +
       '<div class="grid stats">' + stat('Players', db.players.length, SQUADS.map(function (s) { return squadPlayers(s).length + ' ' + s; }).join(' · ')) +
       stat('Coaches', db.coaches.length, 'Across ' + SQUADS.length + ' squads') +
       stat('Attendance', clubAttendance() + '%', 'All recorded sessions', 'accent') +
       stat('Fees collected', rand(collected), rand(outstanding) + ' outstanding (' + dueCount + ')', 'gold') + '</div>' +
+      '<div class="grid stats section">' + stat('1-on-1 income', rand(income), db.bookings.filter(function (b) { return b.paid; }).length + ' demo payments') +
+      stat('Scorecards', db.scorecards.length, 'Club, school and friendly') +
+      stat('Open slots', openSlots().length, 'Coach availability') +
+      stat('Videos', db.videos.length, 'Match and training clips') + '</div>' +
       '<div class="section"><div class="card-head"><h2>Manage</h2></div><div class="quick">' +
-      [['people', 'users', 'Players & coaches'], ['schedule', 'calendar', 'Schedules'], ['fees', 'money', 'Fees & payments'], ['announcements', 'megaphone', 'Announcements']].map(function (q) {
+      [['people', 'users', 'Players & coaches'], ['calendar', 'calendar', 'Coaching calendar'], ['stats', 'bat', 'Scorecards'], ['bookings', 'book', '1-on-1 bookings'], ['videos', 'video', 'Video analysis'], ['fees', 'money', 'Fees & payments'], ['schedule', 'calendar', 'Schedules'], ['announcements', 'megaphone', 'Announcements']].map(function (q) {
         return '<button data-action="nav" data-page="' + q[0] + '"><span class="ico">' + icon(q[1]) + '</span>' + q[2] + '</button>';
       }).join('') + '</div></div>' +
-      '<div class="two-col section"><section class="card"><div class="card-head"><h2>Next sessions</h2><button class="btn btn-sm btn-ghost" data-action="nav" data-page="schedule">View all</button></div><div class="list">' +
+      '<div class="two-col section"><section class="card"><div class="card-head"><h2>Next sessions</h2><button class="btn btn-sm btn-ghost" data-action="nav" data-page="calendar">Calendar</button></div><div class="list">' +
       (next.map(function (s) { return sessionItem(s); }).join('') || '<div class="empty">No upcoming sessions.</div>') + '</div></section>' +
       '<section class="card"><div class="card-head"><h2>Recent announcements</h2><button class="btn btn-sm btn-ghost" data-action="nav" data-page="announcements">Manage</button></div>' + announceList(announcementsFor(), 3) + '</section></div>';
   };
@@ -381,7 +719,7 @@
       '<button class="btn btn-primary" data-action="' + (tab === 'players' ? 'add-player' : 'add-coach') + '">' + icon('plus') + 'Add ' + (tab === 'players' ? 'player' : 'coach') + '</button>') +
       '<div class="tabs" role="tablist"><button role="tab" data-action="peopletab" data-tab="players" aria-selected="' + (tab === 'players') + '">Players (' + db.players.length + ')</button><button role="tab" data-action="peopletab" data-tab="coaches" aria-selected="' + (tab === 'coaches') + '">Coaches (' + db.coaches.length + ')</button></div>';
     if (tab === 'players') {
-      html += '<div class="search"><input type="search" id="player-search" placeholder="Search players, parents or positions" value="' + esc(ui.playerQuery) + '" aria-label="Search players"><select id="player-squad" aria-label="Filter by squad"><option value="all">All squads</option>' +
+      html += '<div class="search"><input type="search" id="player-search" placeholder="Search players, parents or roles" value="' + esc(ui.playerQuery) + '" aria-label="Search players"><select id="player-squad" aria-label="Filter by squad"><option value="all">All squads</option>' +
         SQUADS.map(function (s) { return '<option' + (ui.playerSquad === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></div>' +
         '<section class="card"><div class="list">' + (players.map(function (p) {
           var a = attendanceStats(p.id);
@@ -488,7 +826,9 @@
     return pageHead('My squads', c.squads.join(' and ')) + c.squads.map(function (sq) {
       return '<section class="card section"><div class="card-head"><h2>' + sq + '</h2><span class="small muted">' + squadPlayers(sq).length + ' players</span></div><div class="list">' + squadPlayers(sq).map(function (p) {
         var a = attendanceStats(p.id);
-        return '<div class="item"><div class="pic">' + initials(p.name) + '</div><div class="grow"><div class="t">' + esc(p.name) + '</div><div class="s">#' + esc(p.number) + ' · ' + esc(p.position) + ' · ' + a.pct + '% attendance</div></div>' +
+        var st = playerStats(p.id);
+        return '<div class="item"><div class="pic">' + initials(p.name) + '</div><div class="grow"><div class="t">' + esc(p.name) + '</div><div class="s">#' + esc(p.number) + ' · ' + esc(p.position) + ' · ' + a.pct + '% attendance</div>' +
+          '<div class="s">' + st.bat.runs + ' runs · ' + st.bowl.wickets + ' wkts</div></div>' +
           '<button class="btn btn-sm btn-ghost" data-action="add-report" data-pid="' + p.id + '">Add report</button></div>';
       }).join('') + '</div></section>';
     }).join('');
@@ -523,22 +863,29 @@
     var collected = 0, outstanding = 0;
     db.fees.forEach(function (f) { if (f.status === 'paid') collected += f.amount; else outstanding += f.amount; });
     var pct = collected + outstanding ? Math.round(collected / (collected + outstanding) * 100) : 0;
+    var income = bookingIncome();
     var rows = db.fees.filter(function (f) { return ui.feeFilter === 'all' || f.status === ui.feeFilter; })
       .sort(function (a, b) { return b.month.localeCompare(a.month) || (player(a.playerId).name).localeCompare(player(b.playerId).name); });
-    return pageHead('Fees & payments', 'Monthly club fees in rand', '') +
-      '<div class="grid stats" style="grid-template-columns:1fr 1fr">' + stat('Collected', rand(collected), pct + '% of billed fees', 'accent') + stat('Outstanding', rand(outstanding), db.fees.filter(function (f) { return f.status !== 'paid'; }).length + ' unpaid fees', 'gold') + '</div>' +
+    var paidBooks = db.bookings.filter(function (b) { return b.paid && b.status !== 'cancelled'; }).sort(function (a, b) { return b.date.localeCompare(a.date); });
+    return pageHead('Fees & payments', 'Monthly club fees and 1-on-1 income in rand', '') +
+      '<div class="grid stats">' + stat('Collected', rand(collected), pct + '% of billed fees', 'accent') + stat('Outstanding', rand(outstanding), db.fees.filter(function (f) { return f.status !== 'paid'; }).length + ' unpaid fees', 'gold') +
+      stat('1-on-1 income', rand(income), paidBooks.length + ' demo session payments') + stat('Total in', rand(collected + income), 'Fees plus private sessions') + '</div>' +
       '<div class="search section"><div class="seg" role="group" aria-label="Filter fees">' + [['all', 'All'], ['due', 'Due'], ['paid', 'Paid']].map(function (f) { return '<button data-action="feefilter" data-f="' + f[0] + '" aria-pressed="' + (ui.feeFilter === f[0]) + '">' + f[1] + '</button>'; }).join('') + '</div></div>' +
       '<section class="card"><div class="list">' + (rows.map(function (f) {
         var p = player(f.playerId);
         return '<div class="item fee-item"><div class="pic">' + initials(p.name) + '</div><div class="grow"><div class="t">' + esc(p.name) + '</div><div class="s">' + esc(p.squad) + ' · ' + monthLabel(f.month) + ' · <b>' + rand(f.amount) + '</b></div>' +
           (f.paidOn ? '<div class="s">Paid ' + fmtDate(f.paidOn) + ' by ' + esc(f.method || 'EFT') + '</div>' : '') + '</div>' +
           '<div class="fee-act">' + feeBadge(f) + (f.status === 'paid' ? '<button class="btn btn-sm btn-ghost" data-action="undo-fee" data-id="' + f.id + '">Undo</button>' : '<button class="btn btn-sm btn-primary" data-action="record-fee" data-id="' + f.id + '">Record payment</button>') + '</div></div>';
-      }).join('') || '<div class="empty">No fees in this view.</div>') + '</div></section>';
+      }).join('') || '<div class="empty">No fees in this view.</div>') + '</div></section>' +
+      '<section class="card section"><div class="card-head"><h2>1-on-1 session income</h2><button class="btn btn-sm btn-ghost" data-action="nav" data-page="bookings">Bookings</button></div><div class="list">' +
+      (paidBooks.map(function (b) { return bookingItem(b); }).join('') || '<div class="empty">No 1-on-1 payments yet.</div>') + '</div></section>' +
+      '<div class="demo-note section"><span aria-hidden="true">ℹ️</span><div>Demo only: fee and 1-on-1 payments are recorded in this browser. No real money moves.</div></div>';
   };
   PAGES['parent:fees'] = function () {
     var pid = ROLES.parent.playerId, p = player(pid);
     var fees = db.fees.filter(function (f) { return f.playerId === pid; }).sort(function (a, b) { return b.month.localeCompare(a.month); });
     var due = fees.filter(function (f) { return f.status !== 'paid'; }).reduce(function (t, f) { return t + f.amount; }, 0);
+    var books = db.bookings.filter(function (b) { return b.playerId === pid && b.paid; });
     return pageHead('Fee statements', esc(p.name) + ' · ' + esc(p.squad)) +
       '<div class="grid stats" style="grid-template-columns:1fr 1fr">' + stat('Outstanding', rand(due), due ? 'Please pay by EFT' : 'All up to date', due ? 'gold' : 'accent') +
       stat('Paid this season', rand(fees.filter(function (f) { return f.status === 'paid'; }).reduce(function (t, f) { return t + f.amount; }, 0)), fees.filter(function (f) { return f.status === 'paid'; }).length + ' payments') + '</div>' +
@@ -546,6 +893,8 @@
         return '<div class="item"><div class="grow"><div class="t">' + monthLabel(f.month) + ' fee</div><div class="s">' + rand(f.amount) + (f.paidOn ? ' · paid ' + fmtDate(f.paidOn) + ' by ' + esc(f.method || 'EFT') : ' · due by the 7th') + '</div></div>' + feeBadge(f) +
           (f.status !== 'paid' ? '<button class="btn btn-sm btn-gold" data-action="pay-fee" data-id="' + f.id + '">Mark EFT / Pay demo</button>' : '') + '</div>';
       }).join('') + '</div></section>' +
+      '<section class="card section"><div class="card-head"><h2>1-on-1 sessions</h2></div><div class="list">' +
+      (books.map(function (b) { return bookingItem(b); }).join('') || '<div class="empty">No private sessions paid yet.</div>') + '</div></section>' +
       '<div class="demo-note section"><span aria-hidden="true">ℹ️</span><div>Demo only: the pay button marks the fee as paid in this browser. No real payment is made.</div></div>';
   };
 
@@ -560,6 +909,262 @@
   }
   PAGES.announcements = announcementsPage;
 
+  /* ---------------- scorecards & stats ---------------- */
+  function emptyBatRow() { return { playerId: (visiblePlayers()[0] || {}).id || 'p1', runs: 0, balls: 0, fours: 0, sixes: 0, howOut: 'caught', notOut: false, catches: 0, stumpings: 0, runOuts: 0 }; }
+  function emptyBowlRow() { return { playerId: (visiblePlayers()[0] || {}).id || 'p1', overs: 0, maidens: 0, runs: 0, wickets: 0, wides: 0, noBalls: 0 }; }
+  function defaultScoreDraft() {
+    var p = visiblePlayers()[0];
+    return {
+      date: TODAY_ISO, opponent: '', venue: 'Home oval', competition: role === 'player' || role === 'parent' ? 'School' : 'Club',
+      format: 'T20', squad: p ? p.squad : 'U15', title: '', result: '', notes: '', extras: 0, total: 0, wickets: 0, overs: 20,
+      batting: [emptyBatRow()], bowling: [emptyBowlRow()]
+    };
+  }
+  function playerOptions(sel) {
+    return visiblePlayers().map(function (p) { return '<option value="' + p.id + '"' + (p.id === sel ? ' selected' : '') + '>' + esc(p.name) + ' (' + p.squad + ')</option>'; }).join('');
+  }
+  function scorecardFormPage() {
+    if (!ui.scoreDraft) ui.scoreDraft = defaultScoreDraft();
+    var d = ui.scoreDraft;
+    var fileNote = ui.pendingScoreFile ? 'Selected: ' + ui.pendingScoreFile.name : 'Photo or PDF stays in this browser.';
+    return pageHead('Add scorecard', 'Upload a photo or PDF, then enter the key numbers', '<button class="btn btn-ghost btn-sm" data-action="nav" data-page="stats">Back</button>') +
+      '<form class="form-page" data-form="save-scorecard">' +
+      '<section class="card"><div class="card-head"><h2>Match</h2></div>' +
+      '<div class="field"><label for="sc-title">Title</label><input id="sc-title" name="title" required placeholder="e.g. U15 vs Riverside CC" value="' + esc(d.title) + '"></div>' +
+      '<div class="row2"><div class="field"><label for="sc-date">Date</label><input id="sc-date" name="date" type="date" value="' + esc(d.date) + '" required></div>' +
+      '<div class="field"><label for="sc-comp">Competition</label><select id="sc-comp" name="competition"><option' + (d.competition === 'Club' ? ' selected' : '') + '>Club</option><option' + (d.competition === 'School' ? ' selected' : '') + '>School</option><option' + (d.competition === 'Friendly' ? ' selected' : '') + '>Friendly</option></select></div></div>' +
+      '<div class="row2"><div class="field"><label for="sc-opp">Opponent</label><input id="sc-opp" name="opponent" value="' + esc(d.opponent) + '" placeholder="Opponent"></div>' +
+      '<div class="field"><label for="sc-venue">Venue</label><input id="sc-venue" name="venue" value="' + esc(d.venue) + '"></div></div>' +
+      '<div class="row2"><div class="field"><label for="sc-squad">Squad</label><select id="sc-squad" name="squad">' + SQUADS.map(function (s) { return '<option' + (s === d.squad ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label for="sc-format">Format</label><input id="sc-format" name="format" value="' + esc(d.format) + '"></div></div>' +
+      '<div class="field"><label for="sc-result">Result</label><input id="sc-result" name="result" value="' + esc(d.result) + '" placeholder="e.g. MSD won by 18 runs"></div>' +
+      '<div class="row2"><div class="field"><label for="sc-total">Team total</label><input id="sc-total" name="total" type="number" min="0" value="' + num(d.total) + '"></div>' +
+      '<div class="field"><label for="sc-wkts">Wickets</label><input id="sc-wkts" name="wickets" type="number" min="0" max="10" value="' + num(d.wickets) + '"></div></div>' +
+      '<div class="field"><label for="sc-file">Scorecard photo or PDF</label><input id="sc-file" type="file" accept="image/*,.pdf,application/pdf"><p class="small muted">' + esc(fileNote) + '</p></div></section>' +
+      '<section class="card"><div class="card-head"><h2>Batting</h2><button type="button" class="btn btn-sm btn-ghost" data-action="add-bat-row">Add batter</button></div>' +
+      d.batting.map(function (r, i) {
+        return '<div class="note" style="margin-top:8px"><div class="field"><label>Batter</label><select name="bat-player-' + i + '">' + playerOptions(r.playerId) + '</select></div>' +
+          '<div class="row2"><div class="field"><label>Runs</label><input name="bat-runs-' + i + '" type="number" min="0" value="' + num(r.runs) + '"></div>' +
+          '<div class="field"><label>Balls</label><input name="bat-balls-' + i + '" type="number" min="0" value="' + num(r.balls) + '"></div></div>' +
+          '<div class="row2"><div class="field"><label>4s</label><input name="bat-fours-' + i + '" type="number" min="0" value="' + num(r.fours) + '"></div>' +
+          '<div class="field"><label>6s</label><input name="bat-sixes-' + i + '" type="number" min="0" value="' + num(r.sixes) + '"></div></div>' +
+          '<div class="row2"><div class="field"><label>How out</label><select name="bat-out-' + i + '">' + HOW_OUT.map(function (h) { return '<option' + (h === r.howOut ? ' selected' : '') + '>' + h + '</option>'; }).join('') + '</select></div>' +
+          '<div class="field"><label>Catches</label><input name="bat-catches-' + i + '" type="number" min="0" value="' + num(r.catches) + '"></div></div>' +
+          '<div class="row2"><div class="field"><label>Stumpings</label><input name="bat-stump-' + i + '" type="number" min="0" value="' + num(r.stumpings) + '"></div>' +
+          '<div class="field"><label>Run outs</label><input name="bat-ro-' + i + '" type="number" min="0" value="' + num(r.runOuts) + '"></div></div></div>';
+      }).join('') + '</section>' +
+      '<section class="card"><div class="card-head"><h2>Bowling</h2><button type="button" class="btn btn-sm btn-ghost" data-action="add-bowl-row">Add bowler</button></div>' +
+      d.bowling.map(function (r, i) {
+        return '<div class="note" style="margin-top:8px"><div class="field"><label>Bowler</label><select name="bowl-player-' + i + '">' + playerOptions(r.playerId) + '</select></div>' +
+          '<div class="row2"><div class="field"><label>Overs</label><input name="bowl-overs-' + i + '" type="number" min="0" step="0.1" value="' + num(r.overs) + '"></div>' +
+          '<div class="field"><label>Maidens</label><input name="bowl-maidens-' + i + '" type="number" min="0" value="' + num(r.maidens) + '"></div></div>' +
+          '<div class="row2"><div class="field"><label>Runs</label><input name="bowl-runs-' + i + '" type="number" min="0" value="' + num(r.runs) + '"></div>' +
+          '<div class="field"><label>Wickets</label><input name="bowl-wkts-' + i + '" type="number" min="0" value="' + num(r.wickets) + '"></div></div></div>';
+      }).join('') + '</section>' +
+      '<section class="card"><div class="field"><label for="sc-notes">Notes</label><textarea id="sc-notes" name="notes">' + esc(d.notes) + '</textarea></div>' +
+      '<button class="btn btn-primary btn-block" type="submit">Save scorecard</button>' +
+      '<p class="small muted" style="margin-top:8px">Demo only: the file is kept in this browser and is never uploaded to a server.</p></section></form>';
+  }
+  function scorecardDetail(id) {
+    var sc = db.scorecards.find(function (x) { return x.id === id; });
+    if (!sc) return pageHead('Scorecard') + '<section class="card"><div class="empty">Scorecard not found.</div></section>';
+    var preview = '';
+    if (sc.mediaId || sc.src) {
+      if (sc.fileKind === 'pdf') preview = '<iframe class="score-frame" title="Scorecard PDF"' + mediaAttr(sc) + '></iframe><p class="small muted"><a' + (sc.mediaId ? ' data-media-id="' + esc(sc.mediaId) + '"' : ' href="' + esc(sc.src) + '"') + ' target="_blank" rel="noopener">Open PDF</a></p>';
+      else preview = '<img class="score-preview" alt="Scorecard for ' + esc(sc.title) + '"' + mediaAttr(sc) + '>';
+    }
+    return pageHead(esc(sc.title), fmtLong(sc.date) + ' · ' + esc(sc.competition) + ' · vs ' + esc(sc.opponent), '<button class="btn btn-ghost btn-sm" data-action="nav" data-page="stats">Back</button>') +
+      '<div class="grid stats">' + stat('Total', (sc.total || 0) + '/' + (sc.wickets || 0), (sc.overs || '') + ' overs') +
+      stat('Competition', esc(sc.competition), esc(sc.format || '')) +
+      stat('Squad', esc(sc.squad), esc(sc.venue || '')) +
+      stat('Result', esc(sc.result || '—'), '') + '</div>' +
+      (preview ? '<section class="card section">' + preview + '</section>' : '') +
+      '<section class="card section"><div class="card-head"><h2>Batting</h2></div><div class="table-wrap"><table><thead><tr><th>Batter</th><th>How out</th><th class="num">R</th><th class="num">B</th><th class="num">4s</th><th class="num">6s</th><th class="num">SR</th></tr></thead><tbody>' +
+      (sc.batting || []).map(function (r) {
+        var p = player(r.playerId);
+        return '<tr><td>' + esc(p ? p.name : r.playerId) + '</td><td>' + esc(r.notOut ? 'not out' : r.howOut) + '</td><td class="num">' + num(r.runs) + '</td><td class="num">' + num(r.balls) + '</td><td class="num">' + num(r.fours) + '</td><td class="num">' + num(r.sixes) + '</td><td class="num">' + strikeRate(r.runs, r.balls) + '</td></tr>';
+      }).join('') + '</tbody></table></div></section>' +
+      '<section class="card section"><div class="card-head"><h2>Bowling</h2></div><div class="table-wrap"><table><thead><tr><th>Bowler</th><th class="num">O</th><th class="num">M</th><th class="num">R</th><th class="num">W</th><th class="num">Econ</th></tr></thead><tbody>' +
+      (sc.bowling || []).map(function (r) {
+        var p = player(r.playerId);
+        return '<tr><td>' + esc(p ? p.name : r.playerId) + '</td><td class="num">' + fmtOvers(r.overs) + '</td><td class="num">' + num(r.maidens) + '</td><td class="num">' + num(r.runs) + '</td><td class="num">' + num(r.wickets) + '</td><td class="num">' + economy(r.runs, r.overs) + '</td></tr>';
+      }).join('') + '</tbody></table></div></section>' +
+      (sc.notes ? '<div class="note section">' + esc(sc.notes) + '</div>' : '');
+  }
+  function statsTable() {
+    var list = visiblePlayers().filter(function (p) { return ui.statsPlayer === 'all' || p.id === ui.statsPlayer; });
+    return '<section class="card"><div class="table-wrap"><table><thead><tr><th>Player</th><th class="num">Inns</th><th class="num">Runs</th><th class="num">Avg</th><th class="num">SR</th><th class="num">HS</th><th class="num">Wkts</th><th class="num">Econ</th><th class="num">Ct</th></tr></thead><tbody>' +
+      list.map(function (p) {
+        var st = playerStats(p.id);
+        return '<tr><td>' + esc(p.name) + '<div class="small muted">' + esc(p.squad) + ' · ' + esc(p.position) + '</div></td><td class="num">' + st.bat.inns + '</td><td class="num">' + st.bat.runs + '</td><td class="num">' + batAvg(st.bat.runs, st.bat.inns, st.bat.notOuts) + '</td><td class="num">' + strikeRate(st.bat.runs, st.bat.balls) + '</td><td class="num">' + st.bat.hs + '</td><td class="num">' + st.bowl.wickets + '</td><td class="num">' + economy(st.bowl.runs, st.bowl.overs) + '</td><td class="num">' + st.bat.catches + '</td></tr>';
+      }).join('') + '</tbody></table></div></section>';
+  }
+  PAGES.stats = function (r) {
+    if (r.arg === 'new') return scorecardFormPage();
+    if (r.arg) return scorecardDetail(r.arg);
+    var cards = scorecardsVisible().filter(function (sc) { return ui.statsComp === 'all' || sc.competition === ui.statsComp; });
+    var title = role === 'player' ? 'My stats' : role === 'parent' ? esc(player(myPlayerId()).name) + '’s stats' : 'Scorecards & stats';
+    var html = pageHead(title, 'Club, school and friendly games roll up per player', '<button class="btn btn-primary" data-action="nav" data-page="stats/new">' + icon('plus') + 'Add scorecard</button>') +
+      '<div class="tabs" role="tablist"><button role="tab" data-action="statstab" data-tab="cards" aria-selected="' + (ui.statsTab === 'cards') + '">Scorecards</button>' +
+      '<button role="tab" data-action="statstab" data-tab="players" aria-selected="' + (ui.statsTab === 'players') + '">Player stats</button></div>';
+    if (role === 'player' || role === 'parent') html += '<section class="card" style="margin-bottom:12px"><div class="card-head"><h2>Season snapshot</h2></div>' + statsSnapshot(myPlayerId()) + '</section>';
+    if (ui.statsTab === 'players') {
+      if (role === 'admin' || role === 'coach') {
+        html += '<div class="search"><select id="stats-player" aria-label="Filter stats by player"><option value="all">All players</option>' + visiblePlayers().map(function (p) { return '<option value="' + p.id + '"' + (ui.statsPlayer === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select></div>';
+      }
+      html += statsTable();
+    } else {
+      html += '<div class="search"><div class="seg" role="group" aria-label="Filter competition">' + [['all', 'All'], ['Club', 'Club'], ['School', 'School'], ['Friendly', 'Friendly']].map(function (f) {
+        return '<button data-action="statscomp" data-f="' + f[0] + '" aria-pressed="' + (ui.statsComp === f[0]) + '">' + f[1] + '</button>';
+      }).join('') + '</div></div>' +
+        '<section class="card"><div class="list">' + (cards.map(function (sc) {
+          return '<div class="item"><div class="grow"><div class="t">' + esc(sc.title) + '</div><div class="s">' + fmtDate(sc.date) + ' · ' + esc(sc.competition) + ' · ' + esc(sc.squad) + ' · ' + (sc.total || 0) + '/' + (sc.wickets || 0) + '</div><div class="s">' + esc(sc.result || '') + '</div></div>' +
+            '<button class="btn btn-sm btn-ghost" data-action="nav" data-page="stats/' + sc.id + '">Open</button></div>';
+        }).join('') || '<div class="empty">No scorecards in this view.</div>') + '</div></section>';
+    }
+    return html;
+  };
+
+  /* ---------------- 1-on-1 booking ---------------- */
+  PAGES.bookings = function () {
+    var books = bookingsVisible();
+    var upcomingB = books.filter(function (b) { return b.status !== 'cancelled' && b.date >= TODAY_ISO; });
+    if (role === 'player' || role === 'parent') {
+      var slots = openSlots().filter(function (s) { return ui.bookCoach === 'all' || s.coachId === ui.bookCoach; });
+      var p = player(myPlayerId());
+      return pageHead(role === 'parent' ? 'Book a 1-on-1' : 'Book a 1-on-1', 'Private sessions with academy coaches · prices in rand', '') +
+        '<div class="demo-note"><span aria-hidden="true">ℹ️</span><div><b>Demo payment</b>Booking a session walks through a mock payment in rand. Nothing is charged and no card details are sent anywhere.</div></div>' +
+        '<div class="search section"><select id="book-coach" aria-label="Filter by coach"><option value="all">All coaches</option>' + db.coaches.map(function (c) { return '<option value="' + c.id + '"' + (ui.bookCoach === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></div>' +
+        '<section class="card"><div class="card-head"><h2>Coach availability</h2><span class="small muted">' + slots.length + ' open slots</span></div>' +
+        (slots.map(function (s) {
+          return '<div class="slot"><div class="grow"><div class="t">' + esc(coachName(s.coachId)) + ' · ' + esc(s.focus) + '</div><div class="s">' + relDay(s.date) + ' · ' + s.start + '–' + s.end + ' · ' + esc(s.venue) + '</div></div>' +
+            '<div class="fee-act"><b>' + rand(s.price) + '</b><button class="btn btn-sm btn-gold" data-action="book-slot" data-id="' + s.id + '">Book & pay demo</button></div></div>';
+        }).join('') || '<div class="empty">No open slots right now.</div>') + '</section>' +
+        '<section class="card section"><div class="card-head"><h2>' + (role === 'parent' ? esc(p.name) + '’s bookings' : 'My bookings') + '</h2></div><div class="list">' +
+        (books.map(function (b) { return bookingItem(b, b.status === 'booked' && b.date >= TODAY_ISO ? '<button class="btn btn-sm btn-ghost" data-action="cancel-book" data-id="' + b.id + '">Cancel</button>' : '<span class="badge b-neutral">' + esc(b.status) + '</span>'); }).join('') || '<div class="empty">No bookings yet.</div>') + '</div></section>';
+    }
+    var income = role === 'admin' ? bookingIncome() : books.filter(function (b) { return b.paid; }).reduce(function (t, b) { return t + num(b.price); }, 0);
+    var html = pageHead(role === 'admin' ? '1-on-1 bookings' : 'My 1-on-1 bookings', role === 'admin' ? 'Private sessions and demo income' : 'Sessions booked with you',
+      role === 'coach' || role === 'admin' ? '<button class="btn btn-primary" data-action="add-slot">' + icon('plus') + 'Add availability</button>' : '') +
+      '<div class="grid stats">' + stat('Upcoming', upcomingB.length, 'booked sessions') + stat('Demo income', rand(income), 'Paid mock payments', 'gold') +
+      stat('Open slots', openSlots().filter(function (s) { return role !== 'coach' || s.coachId === myCoachId(); }).length, 'still available') +
+      stat('Completed', books.filter(function (b) { return b.status === 'completed'; }).length, 'past sessions') + '</div>';
+    if (role === 'coach' || role === 'admin') {
+      var mySlots = openSlots().filter(function (s) { return role !== 'coach' || s.coachId === myCoachId(); });
+      html += '<section class="card section"><div class="card-head"><h2>Open availability</h2></div>' +
+        (mySlots.map(function (s) {
+          return '<div class="slot"><div class="grow"><div class="t">' + esc(coachName(s.coachId)) + ' · ' + esc(s.focus) + '</div><div class="s">' + relDay(s.date) + ' · ' + s.start + '–' + s.end + ' · ' + esc(s.venue) + ' · ' + rand(s.price) + '</div></div></div>';
+        }).join('') || '<div class="empty">No open slots.</div>') + '</section>';
+    }
+    html += '<section class="card section"><div class="card-head"><h2>Bookings</h2></div><div class="list">' +
+      (books.map(function (b) { return bookingItem(b); }).join('') || '<div class="empty">No bookings yet.</div>') + '</div></section>';
+    return html;
+  };
+
+  /* ---------------- video analysis ---------------- */
+  function videoDetail(id) {
+    var v = db.videos.find(function (x) { return x.id === id; });
+    if (!v || (role !== 'admin' && videosVisible().every(function (x) { return x.id !== v.id; }))) {
+      return pageHead('Video') + '<section class="card"><div class="empty">Video not found.</div></section>';
+    }
+    var p = player(v.playerId);
+    var playerHtml;
+    if (v.source === 'link' && v.link && !/\.(mp4|webm|ogg)(\?|$)/i.test(v.link)) {
+      playerHtml = '<div class="note">Linked video: <a href="' + esc(v.link) + '" target="_blank" rel="noopener">' + esc(v.link) + '</a></div><p class="small muted">Open the link to watch. Timestamped notes still sit with this entry.</p>';
+    } else {
+      playerHtml = '<video class="video-player" id="analysis-video" controls playsinline poster="' + esc(v.poster || '') + '"' + (v.source === 'link' ? ' src="' + esc(v.link) + '"' : mediaAttr(v)) + '></video>';
+    }
+    var canNote = role === 'admin' || role === 'coach';
+    return pageHead(esc(v.title), fmtLong(v.date) + ' · ' + esc(v.kind) + (p ? ' · ' + esc(p.name) : ''), '<button class="btn btn-ghost btn-sm" data-action="nav" data-page="videos">Back</button>') +
+      '<section class="card">' + playerHtml +
+      '<p class="small muted" style="margin-top:8px">Files stay in this browser. Sample clips are local demo videos.</p></section>' +
+      (canNote ? '<section class="card section"><div class="card-head"><h2>Add a timestamped note</h2></div><form data-form="add-video-note" data-id="' + v.id + '">' +
+        '<div class="row2"><div class="field"><label for="vn-tag">Tag</label><select id="vn-tag" name="tag">' + VIDEO_TAGS.map(function (t) { return '<option>' + t + '</option>'; }).join('') + '</select></div>' +
+        '<div class="field"><label for="vn-time">Time (seconds)</label><input id="vn-time" name="time" type="number" min="0" step="0.1" placeholder="Blank = now"></div></div>' +
+        '<div class="field"><label for="vn-text">Note for ' + esc(p ? p.name : 'the player') + '</label><textarea id="vn-text" name="text" required placeholder="What should the player work on?"></textarea></div>' +
+        '<button class="btn btn-primary" type="submit">Save note at current time</button></form></section>' : '') +
+      '<section class="card section"><div class="card-head"><h2>Coach notes</h2></div>' +
+      ((v.notes || []).slice().sort(function (a, b) { return a.time - b.time; }).map(function (n) {
+        return '<div class="note-row"><button class="timechip" data-action="seek-note" data-t="' + n.time + '">' + fmtTime(n.time) + '</button><div class="grow"><span class="tag">' + esc(n.tag) + '</span><p>' + esc(n.text) + '</p><div class="small muted">' + esc(n.author) + ' · ' + fmtDate(n.date) + '</div></div></div>';
+      }).join('') || '<div class="empty">No notes yet.</div>') + '</section>';
+  }
+  PAGES.videos = function (r) {
+    if (r.arg === 'new') {
+      var opts = visiblePlayers();
+      return pageHead('Add video', 'Upload a clip or paste a link. Files stay in this browser.', '<button class="btn btn-ghost btn-sm" data-action="nav" data-page="videos">Back</button>') +
+        '<form class="form-page" data-form="save-video"><section class="card">' +
+        '<div class="field"><label for="vd-title">Title</label><input id="vd-title" name="title" required placeholder="e.g. Cover drive nets"></div>' +
+        '<div class="row2"><div class="field"><label for="vd-player">Player</label><select id="vd-player" name="playerId">' + opts.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + ' (' + p.squad + ')</option>'; }).join('') + '</select></div>' +
+        '<div class="field"><label for="vd-kind">Type</label><select id="vd-kind" name="kind"><option value="training">Training</option><option value="match">Match</option></select></div></div>' +
+        '<div class="field"><label for="vd-file">Upload video</label><input id="vd-file" type="file" accept="video/*"><p class="small muted">' + (ui.pendingVideoFile ? 'Selected: ' + esc(ui.pendingVideoFile.name) : 'The file never leaves this device.') + '</p></div>' +
+        '<div class="field"><label for="vd-link">Or paste a video link</label><input id="vd-link" name="link" type="url" placeholder="https://"></div>' +
+        '<button class="btn btn-primary btn-block" type="submit">Save video</button></section></form>';
+    }
+    if (r.arg) return videoDetail(r.arg);
+    var list = videosVisible().filter(function (v) { return ui.videoFilter === 'all' || v.kind === ui.videoFilter; });
+    var canAdd = role === 'admin' || role === 'coach';
+    return pageHead('Video analysis', 'Match and training clips with coach notes', canAdd ? '<button class="btn btn-primary" data-action="nav" data-page="videos/new">' + icon('plus') + 'Add video</button>' : '') +
+      '<div class="search"><div class="seg" role="group" aria-label="Filter videos">' + [['all', 'All'], ['training', 'Training'], ['match', 'Match']].map(function (f) {
+        return '<button data-action="videofilter" data-f="' + f[0] + '" aria-pressed="' + (ui.videoFilter === f[0]) + '">' + f[1] + '</button>';
+      }).join('') + '</div></div>' +
+      '<div class="grid">' + (list.map(function (v) {
+        var p = player(v.playerId);
+        return '<section class="card video-card"><img class="thumb" alt="" src="' + esc(v.poster || '') + '"><div><div class="t" style="font-weight:700">' + esc(v.title) + '</div>' +
+          '<div class="s muted">' + fmtDate(v.date) + ' · ' + esc(v.kind) + (p ? ' · ' + esc(p.name) : '') + ' · ' + (v.notes || []).length + ' notes</div></div>' +
+          '<button class="btn btn-primary" data-action="nav" data-page="videos/' + v.id + '">Open & play</button></section>';
+      }).join('') || '<section class="card"><div class="empty">No videos in this view.</div></section>') + '</div>';
+  };
+
+  /* ---------------- coaching calendar ---------------- */
+  function calFilters() {
+    var coachLocked = role === 'player' || role === 'parent';
+    return '<div class="filters">' +
+      '<select id="cal-coach" aria-label="Filter by coach"' + (coachLocked ? ' disabled' : '') + '><option value="all">All coaches</option>' + db.coaches.map(function (c) { return '<option value="' + c.id + '"' + (ui.calCoach === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select>' +
+      '<select id="cal-squad" aria-label="Filter by team"' + (coachLocked ? ' disabled' : '') + '><option value="all">All teams</option>' + SQUADS.map(function (s) { return '<option' + (ui.calSquad === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></div>' +
+      '<div class="legend"><span><i class="dot train"></i>Training</span><span><i class="dot match"></i>Match</span><span><i class="dot one"></i>1-on-1</span></div>';
+  }
+  function eventChip(ev) {
+    return '<button class="ev ' + ev.type + '" data-action="cal-event" data-id="' + ev.id + '" data-type="' + ev.type + '" title="' + esc(ev.title) + '">' + ev.start + ' ' + esc(ev.title) + '</button>';
+  }
+  PAGES.calendar = function () {
+    var events = calendarEvents();
+    var html = pageHead('Coaching calendar', 'Training, matches and 1-on-1 bookings', '') +
+      '<div class="toolbar"><div class="seg" role="group" aria-label="Calendar view">' +
+      '<button data-action="calview" data-v="week" aria-pressed="' + (ui.calView === 'week') + '">Week</button>' +
+      '<button data-action="calview" data-v="month" aria-pressed="' + (ui.calView === 'month') + '">Month</button></div>' +
+      (ui.calView === 'week'
+        ? '<button class="btn btn-sm btn-ghost" data-action="week" data-dir="-1">‹ Previous</button><button class="btn btn-sm btn-ghost" data-action="week" data-dir="0">This week</button><button class="btn btn-sm btn-ghost" data-action="week" data-dir="1">Next ›</button>'
+        : '<button class="btn btn-sm btn-ghost" data-action="calmonth" data-dir="-1">‹ Previous</button><button class="btn btn-sm btn-ghost" data-action="calmonth" data-dir="0">This month</button><button class="btn btn-sm btn-ghost" data-action="calmonth" data-dir="1">Next ›</button>') +
+      '</div>' + calFilters();
+    if (ui.calView === 'week') {
+      var start = addDays(mondayOf(TODAY), ui.weekOffset * 7);
+      html += '<p class="small muted" style="margin-bottom:8px">' + fmtDate(iso(start)) + ' – ' + fmtDate(iso(addDays(start, 6))) + '</p><div class="week-grid">';
+      for (var i = 0; i < 7; i++) {
+        var day = iso(addDays(start, i));
+        var ds = events.filter(function (ev) { return ev.date === day; });
+        html += '<div class="week-col' + (day === TODAY_ISO ? ' today' : '') + '"><h3>' + (day === TODAY_ISO ? 'Today · ' : '') + fmtDate(day) + '</h3>' +
+          (ds.map(eventChip).join('') || '<div class="small muted">No sessions</div>') + '</div>';
+      }
+      html += '</div>';
+    } else {
+      var base = new Date(TODAY.getFullYear(), TODAY.getMonth() + ui.calMonth, 1);
+      var first = mondayOf(base);
+      html += '<p class="small muted" style="margin-bottom:8px">' + MON[base.getMonth()] + ' ' + base.getFullYear() + '</p><div class="month-grid">';
+      ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].forEach(function (d) { html += '<div class="month-dow">' + d + '</div>'; });
+      for (var j = 0; j < 42; j++) {
+        var cell = addDays(first, j);
+        var key = iso(cell);
+        var inMonth = cell.getMonth() === base.getMonth();
+        var ces = events.filter(function (ev) { return ev.date === key; });
+        html += '<div class="month-cell' + (inMonth ? '' : ' muted-day') + (key === TODAY_ISO ? ' today' : '') + '" data-action="cal-day" data-day="' + key + '"><div class="dn">' + cell.getDate() + '</div>' +
+          '<div class="month-dots" aria-hidden="true">' + ces.slice(0, 4).map(function (ev) { return '<i class="dot ' + ev.type + '"></i>'; }).join('') + (ces.length ? '<span>' + ces.length + '</span>' : '') + '</div>' +
+          ces.slice(0, 3).map(eventChip).join('') + (ces.length > 3 ? '<div class="small muted month-more">+' + (ces.length - 3) + '</div>' : '') + '</div>';
+      }
+      html += '</div>';
+    }
+    return html;
+  };
+
   /* ---------------- COACH home ---------------- */
   PAGES['coach:home'] = function () {
     var c = coach(ROLES.coach.coachId);
@@ -568,13 +1173,16 @@
     var pending = past(coachSessions()).filter(function (s) { return !db.attendance[s.id]; }).length;
     var todayS = db.sessions.filter(function (s) { return s.date === TODAY_ISO && coachSessions()(s); });
     var rollTarget = todayS[0] || past(coachSessions())[0];
+    var nextBooks = upcomingBookings(function (b) { return b.coachId === c.id; }, 3);
     return pageHead('Hi, ' + esc(c.name.split(' ')[0]), esc(c.speciality) + ' · ' + c.squads.join(' & ')) +
       '<div class="grid stats" style="grid-template-columns:repeat(3,1fr)">' + stat('My players', squadCount, c.squads.join(' · ')) + stat('Upcoming', next.length, 'sessions') + stat('Roll-calls due', pending, 'past sessions', pending ? 'gold' : '') + '</div>' +
       (rollTarget ? '<section class="card section"><div class="card-head"><h2>' + (rollTarget.date === TODAY_ISO ? 'Today’s session' : 'Last session') + '</h2>' + (db.attendance[rollTarget.id] ? '<span class="badge b-ok">Attendance saved</span>' : '<span class="badge b-warn">Attendance not taken</span>') + '</div><div class="list">' +
         sessionItem(rollTarget, '<button class="btn btn-sm btn-gold" data-action="roll" data-id="' + rollTarget.id + '">' + (db.attendance[rollTarget.id] ? 'Edit' : 'Take') + ' attendance</button>') + '</div></section>' : '') +
-      '<section class="card section"><div class="card-head"><h2>Upcoming training</h2><button class="btn btn-sm btn-ghost" data-action="nav" data-page="schedule">Schedule</button></div><div class="list">' +
+      '<section class="card section"><div class="card-head"><h2>Upcoming training</h2><button class="btn btn-sm btn-ghost" data-action="nav" data-page="calendar">Calendar</button></div><div class="list">' +
       (next.slice(0, 4).map(function (s) { return sessionItem(s); }).join('') || '<div class="empty">No upcoming sessions.</div>') + '</div></section>' +
-      '<div class="quick section"><button data-action="nav" data-page="attendance">' + icon('check') + 'Attendance</button><button data-action="add-report">' + icon('plus') + 'Add report</button><button data-action="nav" data-page="squad">' + icon('users') + 'My squads</button><button data-action="add-session">' + icon('calendar') + 'Add session</button></div>' +
+      '<section class="card section"><div class="card-head"><h2>1-on-1 bookings</h2><button class="btn btn-sm btn-ghost" data-action="nav" data-page="bookings">All</button></div><div class="list">' +
+      (nextBooks.map(function (b) { return bookingItem(b); }).join('') || '<div class="empty">No upcoming private sessions.</div>') + '</div></section>' +
+      '<div class="quick section"><button data-action="nav" data-page="attendance">' + icon('check') + 'Attendance</button><button data-action="add-report">' + icon('plus') + 'Add report</button><button data-action="nav" data-page="stats">' + icon('bat') + 'Scorecards</button><button data-action="nav" data-page="videos">' + icon('video') + 'Videos</button></div>' +
       '<section class="card section"><div class="card-head"><h2>Latest reports</h2><button class="btn btn-sm btn-ghost" data-action="nav" data-page="reports">All</button></div>' +
       (reportsFor().filter(function (r) { return c.squads.indexOf((player(r.playerId) || {}).squad) >= 0; }).slice(0, 2).map(function (r) { return reportCard(r, true); }).join('') || '<div class="empty">No reports yet.</div>') + '</section>';
   };
@@ -585,11 +1193,15 @@
     var next = upcoming(function (s) { return s.squad === p.squad; });
     var a = attendanceStats(p.id);
     var latest = reportsFor(p.id)[0];
+    var st = playerStats(p.id);
+    var nextBook = upcomingBookings(function (b) { return b.playerId === p.id; }, 1)[0];
     return pageHead('Hi, ' + esc(p.name.split(' ')[0]), esc(p.squad) + ' · ' + esc(p.position) + ' · #' + esc(p.number)) +
-      '<div class="grid stats" style="grid-template-columns:repeat(3,1fr)">' + stat('Attendance', a.pct + '%', a.total + ' sessions', 'accent') + stat('Next session', next[0] ? relDay(next[0].date) : '—', next[0] ? next[0].start : '') +
-      stat('Latest avg', latest ? (SKILLS.reduce(function (t, k) { return t + latest.ratings[k]; }, 0) / 4).toFixed(1) + '/10' : '—', 'development', 'gold') + '</div>' +
-      '<section class="card section"><div class="card-head"><h2>Upcoming training</h2><button class="btn btn-sm btn-ghost" data-action="nav" data-page="schedule">Full schedule</button></div><div class="list">' +
+      '<div class="grid stats" style="grid-template-columns:repeat(3,1fr)">' + stat('Attendance', a.pct + '%', a.total + ' sessions', 'accent') + stat('Runs', st.bat.runs, 'avg ' + batAvg(st.bat.runs, st.bat.inns, st.bat.notOuts)) +
+      stat('Wickets', st.bowl.wickets, 'econ ' + economy(st.bowl.runs, st.bowl.overs), 'gold') + '</div>' +
+      '<section class="card section"><div class="card-head"><h2>Upcoming training</h2><button class="btn btn-sm btn-ghost" data-action="nav" data-page="calendar">Calendar</button></div><div class="list">' +
       (next.slice(0, 3).map(function (s) { return sessionItem(s); }).join('') || '<div class="empty">No upcoming sessions.</div>') + '</div></section>' +
+      '<section class="card section"><div class="card-head"><h2>Season stats</h2><button class="btn btn-sm btn-ghost" data-action="nav" data-page="stats">Scorecards</button></div>' + statsSnapshot(p.id) + '</section>' +
+      (nextBook ? '<section class="card section"><div class="card-head"><h2>Next 1-on-1</h2><button class="btn btn-sm btn-ghost" data-action="nav" data-page="bookings">Book</button></div><div class="list">' + bookingItem(nextBook) + '</div></section>' : '<section class="card section"><div class="card-head"><h2>1-on-1 sessions</h2><button class="btn btn-sm btn-ghost" data-action="nav" data-page="bookings">Book a slot</button></div><div class="empty">No upcoming private session.</div></section>') +
       '<div class="section">' + attendanceSummaryCard(p.id) + '</div>' +
       '<div class="section"><div class="card-head"><h2>Latest development report</h2><button class="btn btn-sm btn-ghost" data-action="nav" data-page="reports">All reports</button></div>' + (latest ? reportCard(latest, false) : '<section class="card"><div class="empty">No reports yet.</div></section>') + '</div>' +
       '<section class="card section"><div class="card-head"><h2>Announcements</h2><button class="btn btn-sm btn-ghost" data-action="nav" data-page="announcements">All</button></div>' + announceList(announcementsFor([p.squad, 'Players']), 3) + '</section>';
@@ -604,10 +1216,13 @@
     var due = fees.filter(function (f) { return f.status !== 'paid'; });
     var dueAmt = due.reduce(function (t, f) { return t + f.amount; }, 0);
     var a = attendanceStats(p.id);
+    var st = playerStats(p.id);
     return pageHead('Hi, ' + esc(ROLES.parent.name.split(' ')[0]), 'Following ' + esc(p.name) + ' · ' + esc(p.squad)) +
       '<section class="card" style="display:flex;gap:12px;align-items:center"><div class="pic" style="width:52px;height:52px;font-size:1rem">' + initials(p.name) + '</div><div class="grow"><h2>' + esc(p.name) + '</h2><div class="small muted">' + esc(p.squad) + ' · ' + esc(p.position) + ' · #' + esc(p.number) + '</div></div>' +
       '<div style="text-align:right"><span class="badge ' + (a.pct >= 85 ? 'b-ok' : 'b-warn') + '">' + a.pct + '% attendance</span><div style="margin-top:4px">' + (dueAmt ? '<span class="badge b-bad">' + rand(dueAmt) + ' due</span>' : '<span class="badge b-ok">Fees paid</span>') + '</div></div></section>' +
-      '<section class="card section"><div class="card-head"><h2>' + esc(p.name.split(' ')[0]) + '’s schedule</h2><button class="btn btn-sm btn-ghost" data-action="nav" data-page="schedule">Full schedule</button></div><div class="list">' +
+      '<section class="card section"><div class="card-head"><h2>' + esc(p.name.split(' ')[0]) + '’s stats</h2><button class="btn btn-sm btn-ghost" data-action="nav" data-page="stats">Scorecards</button></div>' + statsSnapshot(p.id) +
+      '<p class="small muted" style="margin-top:8px">' + st.bat.runs + ' runs · ' + st.bowl.wickets + ' wickets across club, school and friendly games.</p></section>' +
+      '<section class="card section"><div class="card-head"><h2>' + esc(p.name.split(' ')[0]) + '’s schedule</h2><button class="btn btn-sm btn-ghost" data-action="nav" data-page="calendar">Calendar</button></div><div class="list">' +
       (next.slice(0, 3).map(function (s) { return sessionItem(s); }).join('') || '<div class="empty">No upcoming sessions.</div>') + '</div></section>' +
       '<section class="card section"><div class="card-head"><h2>Attendance record</h2><button class="btn btn-sm btn-ghost" data-action="nav" data-page="attendance">History</button></div>' + attendanceHistory(p.id, 4) + '</section>' +
       '<div class="section"><div class="card-head"><h2>Latest development report</h2><button class="btn btn-sm btn-ghost" data-action="nav" data-page="reports">All reports</button></div>' + (latest ? reportCard(latest, false) : '<section class="card"><div class="empty">No reports yet.</div></section>') + '</div>' +
@@ -634,7 +1249,7 @@
   function addPlayerModal() {
     modal('Add player', '<form data-form="add-player"><div class="field"><label for="ap-name">Player name</label><input id="ap-name" name="name" required placeholder="e.g. Karabo Motaung"></div>' +
       '<div class="row2"><div class="field"><label for="ap-squad">Squad</label><select id="ap-squad" name="squad">' + squadOptions('U15') + '</select></div>' +
-      '<div class="field"><label for="ap-pos">Position</label><select id="ap-pos" name="position"><option>Goalkeeper</option><option>Defender</option><option selected>Midfielder</option><option>Winger</option><option>Striker</option></select></div></div>' +
+      '<div class="field"><label for="ap-pos">Role</label><select id="ap-pos" name="position">' + POSITIONS.map(function (p) { return '<option' + (p === 'All-rounder' ? ' selected' : '') + '>' + p + '</option>'; }).join('') + '</select></div></div>' +
       '<div class="row2"><div class="field"><label for="ap-parent">Parent / guardian</label><input id="ap-parent" name="parent" placeholder="Parent name"></div>' +
       '<div class="field"><label for="ap-num">Shirt number</label><input id="ap-num" name="number" type="number" min="1" max="99" value="12"></div></div>' + actions('Add player') + '</form>');
   }
@@ -646,20 +1261,21 @@
   }
   function addSessionModal() {
     var def = role === 'coach' ? ROLES.coach.coachId : 'c1';
-    modal('Add training session', '<form data-form="add-session"><div class="field"><label for="as-title">Session title</label><input id="as-title" name="title" required placeholder="e.g. Finishing practice"></div>' +
+    modal('Add training session', '<form data-form="add-session"><div class="field"><label for="as-title">Session title</label><input id="as-title" name="title" required placeholder="e.g. Batting nets"></div>' +
       '<div class="row2"><div class="field"><label for="as-date">Date</label><input id="as-date" name="date" type="date" required value="' + TODAY_ISO + '"></div>' +
       '<div class="field"><label for="as-squad">Squad</label><select id="as-squad" name="squad">' + squadOptions(role === 'coach' ? coach(def).squads[0] : 'U15') + '</select></div></div>' +
       '<div class="row2"><div class="field"><label for="as-start">Start</label><input id="as-start" name="start" type="time" value="16:00" required></div>' +
       '<div class="field"><label for="as-end">End</label><input id="as-end" name="end" type="time" value="17:30" required></div></div>' +
       '<div class="row2"><div class="field"><label for="as-coach">Coach</label><select id="as-coach" name="coachId">' + db.coaches.map(function (c) { return '<option value="' + c.id + '"' + (c.id === def ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></div>' +
-      '<div class="field"><label for="as-venue">Venue</label><input id="as-venue" name="venue" value="Field A"></div></div>' + actions('Add session') + '</form>');
+      '<div class="field"><label for="as-venue">Venue</label><input id="as-venue" name="venue" value="Nets A"></div></div>' +
+      '<div class="field"><label for="as-kind">Type</label><select id="as-kind" name="kind"><option value="training">Training</option><option value="match">Match</option></select></div>' + actions('Add session') + '</form>');
   }
   function addReportModal(pid) {
     var options = db.players.filter(function (p) { return role !== 'coach' || coach(ROLES.coach.coachId).squads.indexOf(p.squad) >= 0; });
     modal('Add development report', '<form data-form="add-report"><div class="field"><label for="ar-player">Player</label><select id="ar-player" name="playerId">' + options.map(function (p) { return '<option value="' + p.id + '"' + (p.id === pid ? ' selected' : '') + '>' + esc(p.name) + ' (' + p.squad + ')</option>'; }).join('') + '</select></div>' +
       SKILLS.map(function (k) { return '<div class="range-row"><label for="ar-' + k + '">' + k + '</label><input class="range" id="ar-' + k + '" type="range" name="' + k + '" min="1" max="10" value="7" data-range="' + k + '"><output id="out-' + k + '" style="font-weight:700;text-align:right">7</output></div>'; }).join('') +
       '<div class="field" style="margin-top:10px"><label for="ar-notes">Coach notes</label><textarea id="ar-notes" name="notes" placeholder="Strengths and areas to improve"></textarea></div>' +
-      '<div class="field"><label for="ar-goals">Next goal (optional)</label><input id="ar-goals" name="goals" placeholder="e.g. Practise weaker foot"></div>' + actions('Save report') + '</form>');
+      '<div class="field"><label for="ar-goals">Next goal (optional)</label><input id="ar-goals" name="goals" placeholder="e.g. Practise back-foot play"></div>' + actions('Save report') + '</form>');
   }
   function addAnnounceModal() {
     modal('New announcement', '<form data-form="add-announce"><div class="field"><label for="an-title">Title</label><input id="an-title" name="title" required placeholder="e.g. Kit collection"></div>' +
@@ -682,9 +1298,75 @@
       '<p><b>' + monthLabel(f.month) + ' fee:</b> ' + rand(f.amount) + '</p><p class="small muted" style="margin-bottom:10px">Press confirm once you’ve made the EFT. This only updates the demo in your browser; no payment is processed.</p>' +
       actions('Confirm EFT payment') + '</form>');
   }
+  function bookSlotModal(slotId) {
+    var s = db.slots.find(function (x) { return x.id === slotId; }); if (!s || slotTaken(slotId)) return;
+    var p = player(myPlayerId());
+    modal('Pay for 1-on-1 (demo)', '<form data-form="pay-booking" data-id="' + slotId + '"><div class="pay-box"><b>Demo payment · nothing is charged</b><div>This mock checkout records the booking in your browser only.</div></div>' +
+      '<p><b>' + esc(coachName(s.coachId)) + '</b> · ' + esc(s.focus) + '</p>' +
+      '<p class="small muted">' + fmtLong(s.date) + ' · ' + s.start + '–' + s.end + ' · ' + esc(s.venue) + '</p>' +
+      '<p>Player: <b>' + esc(p.name) + '</b></p>' +
+      '<p style="margin:8px 0 12px"><b>Amount:</b> ' + rand(s.price) + '</p>' +
+      '<div class="field"><label for="pb-name">Name on card</label><input id="pb-name" name="cardName" value="' + esc(ROLES[role].name) + '"></div>' +
+      '<div class="field"><label for="pb-card">Demo card number</label><input id="pb-card" name="card" inputmode="numeric" placeholder="4242 4242 4242 4242" value="4242 4242 4242 4242"></div>' +
+      '<div class="field"><label for="pb-notes">Focus notes (optional)</label><input id="pb-notes" name="notes" placeholder="e.g. Work on the pull shot"></div>' +
+      actions('Pay ' + rand(s.price) + ' demo') + '</form>');
+  }
+  function addSlotModal() {
+    var def = role === 'coach' ? myCoachId() : 'c1';
+    modal('Add 1-on-1 availability', '<form data-form="add-slot"><div class="field"><label for="sl-coach">Coach</label><select id="sl-coach" name="coachId">' + db.coaches.map(function (c) { return '<option value="' + c.id + '"' + (c.id === def ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="row2"><div class="field"><label for="sl-date">Date</label><input id="sl-date" name="date" type="date" value="' + iso(addDays(TODAY, 1)) + '" required></div>' +
+      '<div class="field"><label for="sl-price">Price (rand)</label><input id="sl-price" name="price" type="number" min="0" value="350" required></div></div>' +
+      '<div class="row2"><div class="field"><label for="sl-start">Start</label><input id="sl-start" name="start" type="time" value="15:00" required></div>' +
+      '<div class="field"><label for="sl-end">End</label><input id="sl-end" name="end" type="time" value="15:45" required></div></div>' +
+      '<div class="row2"><div class="field"><label for="sl-focus">Focus</label><input id="sl-focus" name="focus" value="Batting"></div>' +
+      '<div class="field"><label for="sl-venue">Venue</label><input id="sl-venue" name="venue" value="Nets A"></div></div>' +
+      actions('Add slot') + '</form>');
+  }
+  function calEventModal(id, type) {
+    if (type === 'one') {
+      var b = db.bookings.find(function (x) { return x.id === id; }); if (!b) return;
+      var p = player(b.playerId);
+      modal('1-on-1 booking', '<p><b>' + esc(p ? p.name : 'Player') + '</b> with ' + esc(coachName(b.coachId)) + '</p>' +
+        '<p class="small muted">' + fmtLong(b.date) + ' · ' + b.start + '–' + b.end + '</p>' +
+        '<p>' + esc(b.focus || 'Private session') + ' · ' + rand(b.price) + (b.paid ? ' · paid (demo)' : '') + '</p>' +
+        (b.notes ? '<div class="note">' + esc(b.notes) + '</div>' : '') +
+        '<div class="modal-actions"><button class="btn btn-primary" data-action="close-modal">Close</button></div>');
+      return;
+    }
+    var s = db.sessions.find(function (x) { return x.id === id; }); if (!s) return;
+    modal(sessionKind(s) === 'match' ? 'Match' : 'Training session', '<p><b>' + esc(s.title) + '</b></p>' +
+      '<p class="small muted">' + fmtLong(s.date) + ' · ' + s.start + '–' + s.end + ' · ' + esc(s.squad) + '</p>' +
+      '<p>' + esc(s.venue) + ' · ' + esc(coachName(s.coachId)) + '</p>' +
+      '<div class="modal-actions"><button class="btn btn-ghost" data-action="close-modal">Close</button>' +
+      ((role === 'admin' || role === 'coach') && s.date <= TODAY_ISO ? '<button class="btn btn-primary" data-action="roll" data-id="' + s.id + '">Attendance</button>' : '') + '</div>');
+  }
   function resetModal() {
-    modal('Reset demo data?', '<p style="margin-bottom:12px">This restores the original sample players, sessions, attendance, reports, fees and announcements. Your changes in this browser will be cleared.</p>' +
+    modal('Reset demo data?', '<p style="margin-bottom:12px">This restores the original sample players, sessions, attendance, reports, fees, scorecards, bookings, videos and announcements. Your changes in this browser will be cleared.</p>' +
       '<div class="modal-actions"><button class="btn btn-ghost" data-action="close-modal">Cancel</button><button class="btn btn-danger" data-action="confirm-reset">Reset demo data</button></div>');
+  }
+
+  function captureScoreDraft() {
+    var f = document.querySelector('[data-form="save-scorecard"]');
+    if (!f || !ui.scoreDraft) return;
+    var fd = new FormData(f);
+    ui.scoreDraft.title = String(fd.get('title') || '');
+    ui.scoreDraft.date = fd.get('date') || TODAY_ISO;
+    ui.scoreDraft.competition = fd.get('competition') || 'Club';
+    ui.scoreDraft.opponent = String(fd.get('opponent') || '');
+    ui.scoreDraft.venue = String(fd.get('venue') || '');
+    ui.scoreDraft.squad = fd.get('squad') || 'U15';
+    ui.scoreDraft.format = String(fd.get('format') || '');
+    ui.scoreDraft.result = String(fd.get('result') || '');
+    ui.scoreDraft.total = num(fd.get('total'));
+    ui.scoreDraft.wickets = num(fd.get('wickets'));
+    ui.scoreDraft.notes = String(fd.get('notes') || '');
+    ui.scoreDraft.batting = ui.scoreDraft.batting.map(function (r, i) {
+      var how = fd.get('bat-out-' + i) || 'caught';
+      return { playerId: fd.get('bat-player-' + i), runs: num(fd.get('bat-runs-' + i)), balls: num(fd.get('bat-balls-' + i)), fours: num(fd.get('bat-fours-' + i)), sixes: num(fd.get('bat-sixes-' + i)), howOut: how, notOut: how === 'not out', catches: num(fd.get('bat-catches-' + i)), stumpings: num(fd.get('bat-stump-' + i)), runOuts: num(fd.get('bat-ro-' + i)) };
+    });
+    ui.scoreDraft.bowling = ui.scoreDraft.bowling.map(function (r, i) {
+      return { playerId: fd.get('bowl-player-' + i), overs: num(fd.get('bowl-overs-' + i)), maidens: num(fd.get('bowl-maidens-' + i)), runs: num(fd.get('bowl-runs-' + i)), wickets: num(fd.get('bowl-wkts-' + i)), wides: 0, noBalls: 0 };
+    });
   }
 
   /* ---------------- toast ---------------- */
@@ -726,11 +1408,11 @@
       case 'demo': signIn(t.dataset.role, 'Signed in as ' + ROLES[t.dataset.role].label + ' (demo)'); break;
       case 'authtab': ui.authTab = t.dataset.tab; render(); break;
       case 'switch': if (role !== t.dataset.role) { ui.rollDraft = null; signIn(t.dataset.role, 'Now viewing as ' + ROLES[t.dataset.role].label); } break;
-      case 'nav': closeModal(); ui.rollDraft = null; if (location.hash === '#/' + t.dataset.page) render(); else go(t.dataset.page); window.scrollTo(0, 0); break;
+      case 'nav': closeModal(); ui.rollDraft = null; if (t.dataset.page === 'stats/new') { ui.scoreDraft = defaultScoreDraft(); ui.pendingScoreFile = null; } if (t.dataset.page === 'videos/new') ui.pendingVideoFile = null; if (location.hash === '#/' + t.dataset.page) render(); else go(t.dataset.page); window.scrollTo(0, 0); break;
       case 'menu': case 'more': if (ui.menuOpen) closeMenu(); else openMenu(a); break;
       case 'signout': signOut(); break;
       case 'reset': resetModal(); break;
-      case 'confirm-reset': db = seed(); save(); ui.rollDraft = null; closeModal(); render(); toast('Demo data reset'); break;
+      case 'confirm-reset': db = seed(); save(); clearMedia(); ui.rollDraft = null; ui.scoreDraft = null; closeModal(); render(); toast('Demo data reset'); break;
       case 'close-modal': closeModal(); break;
       case 'peopletab': ui.peopleTab = t.dataset.tab; render(); break;
       case 'add-player': addPlayerModal(); break;
@@ -739,7 +1421,7 @@
       case 'add-report': addReportModal(t.dataset.pid); break;
       case 'add-announce': addAnnounceModal(); break;
       case 'week': ui.weekOffset = t.dataset.dir === '0' ? 0 : ui.weekOffset + Number(t.dataset.dir); render(); break;
-      case 'roll': ui.rollDraft = null; go((role === 'admin' ? 'attendance/' : 'attendance/') + t.dataset.id); break;
+      case 'roll': closeModal(); ui.rollDraft = null; go((role === 'admin' ? 'attendance/' : 'attendance/') + t.dataset.id); break;
       case 'mark': if (ui.rollDraft) { ui.rollDraft.rec[t.dataset.pid] = t.dataset.st; render(); } break;
       case 'all-present': if (ui.rollDraft) { Object.keys(ui.rollDraft.rec).forEach(function (k) { ui.rollDraft.rec[k] = 'present'; }); render(); } break;
       case 'save-roll':
@@ -759,6 +1441,34 @@
         if (f) { f.status = 'due'; f.paidOn = null; f.method = null; save(); render(); toast('Marked as due again'); }
         break;
       }
+      case 'statstab': ui.statsTab = t.dataset.tab; render(); break;
+      case 'statscomp': ui.statsComp = t.dataset.f; render(); break;
+      case 'add-bat-row': captureScoreDraft(); ui.scoreDraft.batting.push(emptyBatRow()); render(); break;
+      case 'add-bowl-row': captureScoreDraft(); ui.scoreDraft.bowling.push(emptyBowlRow()); render(); break;
+      case 'book-slot': bookSlotModal(t.dataset.id); break;
+      case 'add-slot': addSlotModal(); break;
+      case 'cancel-book': {
+        var bk = db.bookings.find(function (x) { return x.id === t.dataset.id; });
+        if (bk) { bk.status = 'cancelled'; save(); render(); toast('Booking cancelled (demo)'); }
+        break;
+      }
+      case 'videofilter': ui.videoFilter = t.dataset.f; render(); break;
+      case 'seek-note': {
+        var vid = document.getElementById('analysis-video');
+        if (vid) { vid.currentTime = Number(t.dataset.t) || 0; vid.play(); }
+        break;
+      }
+      case 'calview': ui.calView = t.dataset.v; render(); break;
+      case 'calmonth': ui.calMonth = t.dataset.dir === '0' ? 0 : ui.calMonth + Number(t.dataset.dir); render(); break;
+      case 'cal-event': calEventModal(t.dataset.id, t.dataset.type); break;
+      case 'cal-day': {
+        var dayEvents = calendarEvents().filter(function (ev) { return ev.date === t.dataset.day; });
+        modal(fmtLong(t.dataset.day), (dayEvents.map(function (ev) {
+          return '<div class="item"><div class="grow"><div class="t">' + esc(ev.title) + '</div><div class="s">' + ev.start + '–' + ev.end + ' · ' + esc(ev.squad || '') + ' · ' + esc(coachName(ev.coachId)) + '</div></div>' +
+            '<button class="btn btn-sm btn-ghost" data-action="cal-event" data-id="' + ev.id + '" data-type="' + ev.type + '">Open</button></div>';
+        }).join('') || '<div class="empty">No sessions this day.</div>') + '<div class="modal-actions"><button class="btn btn-primary" data-action="close-modal">Close</button></div>');
+        break;
+      }
     }
   });
 
@@ -772,6 +1482,12 @@
     var el = e.target;
     if (el.id === 'player-squad') { ui.playerSquad = el.value; render(); }
     if (el.id === 'report-player') { ui.reportPlayer = el.value; go('reports' + (el.value === 'all' ? '' : '/' + el.value)); render(); }
+    if (el.id === 'stats-player') { ui.statsPlayer = el.value; render(); }
+    if (el.id === 'book-coach') { ui.bookCoach = el.value; render(); }
+    if (el.id === 'cal-coach') { ui.calCoach = el.value; render(); }
+    if (el.id === 'cal-squad') { ui.calSquad = el.value; render(); }
+    if (el.id === 'sc-file' && el.files && el.files[0]) { ui.pendingScoreFile = el.files[0]; toast('Scorecard file selected (stays in this browser)'); }
+    if (el.id === 'vd-file' && el.files && el.files[0]) { ui.pendingVideoFile = el.files[0]; toast('Video selected (stays in this browser)'); }
   });
   function rerenderKeepFocus(id) {
     render();
@@ -805,7 +1521,7 @@
     if (kind === 'add-session') {
       var title = String(fd.get('title') || '').trim(); if (!title) return;
       var date = fd.get('date') || TODAY_ISO;
-      db.sessions.push({ id: nextId('s'), date: date, start: fd.get('start'), end: fd.get('end'), squad: fd.get('squad'), coachId: fd.get('coachId'), title: title, venue: String(fd.get('venue') || '').trim() || 'Field A' });
+      db.sessions.push({ id: nextId('s'), date: date, start: fd.get('start'), end: fd.get('end'), squad: fd.get('squad'), coachId: fd.get('coachId'), title: title, venue: String(fd.get('venue') || '').trim() || 'Nets A', kind: fd.get('kind') || 'training' });
       save(); closeModal();
       ui.weekOffset = Math.round((mondayOf(parseISO(date)) - mondayOf(TODAY)) / (7 * 86400000));
       render(); toast('Session added');
@@ -824,6 +1540,61 @@
       var fee = db.fees.find(function (x) { return x.id === f.dataset.id; });
       if (fee) { fee.status = 'paid'; fee.paidOn = (kind === 'record-fee' && fd.get('date')) || TODAY_ISO; fee.method = kind === 'record-fee' ? fd.get('method') : 'EFT'; save(); }
       closeModal(); render(); toast(kind === 'pay-fee' ? 'EFT marked as paid (demo)' : 'Payment recorded');
+    }
+    if (kind === 'save-scorecard') {
+      captureScoreDraft();
+      var d = ui.scoreDraft; if (!d || !String(d.title || '').trim()) return;
+      var rec = {
+        id: nextId('sc'), date: d.date, opponent: d.opponent, venue: d.venue, competition: d.competition, format: d.format,
+        squad: d.squad, title: d.title, result: d.result, notes: d.notes, batting: d.batting, bowling: d.bowling,
+        extras: 0, total: d.total, wickets: d.wickets, overs: d.overs, fileName: '', fileKind: '', src: '', mediaId: null
+      };
+      var file = ui.pendingScoreFile;
+      function finishScore() {
+        db.scorecards.push(rec); save(); ui.scoreDraft = null; ui.pendingScoreFile = null; go('stats/' + rec.id); toast('Scorecard saved');
+      }
+      if (file) {
+        rec.fileName = file.name;
+        rec.fileKind = /pdf$/i.test(file.name) || file.type === 'application/pdf' ? 'pdf' : 'image';
+        rec.mediaId = rec.id;
+        saveMedia(rec.mediaId, file, finishScore);
+      } else finishScore();
+    }
+    if (kind === 'pay-booking') {
+      var slot = db.slots.find(function (x) { return x.id === f.dataset.id; });
+      if (!slot || slotTaken(slot.id)) { closeModal(); toast('That slot is no longer open'); return; }
+      db.bookings.push({
+        id: nextId('bk'), slotId: slot.id, playerId: myPlayerId(), coachId: slot.coachId, date: slot.date, start: slot.start, end: slot.end,
+        price: slot.price, status: 'booked', paid: true, paidOn: TODAY_ISO, method: 'Demo card', focus: slot.focus, notes: String(fd.get('notes') || '').trim()
+      });
+      save(); closeModal(); render(); toast('Booked and paid ' + rand(slot.price) + ' (demo, nothing charged)');
+    }
+    if (kind === 'add-slot') {
+      db.slots.push({ id: nextId('sl'), coachId: fd.get('coachId'), date: fd.get('date'), start: fd.get('start'), end: fd.get('end'), price: num(fd.get('price')), venue: String(fd.get('venue') || 'Nets A'), focus: String(fd.get('focus') || 'Private session') });
+      save(); closeModal(); render(); toast('Availability added');
+    }
+    if (kind === 'save-video') {
+      var vt = String(fd.get('title') || '').trim(); if (!vt) return;
+      var pl = player(fd.get('playerId'));
+      var link = String(fd.get('link') || '').trim();
+      var vrec = {
+        id: nextId('v'), title: vt, playerId: fd.get('playerId'), squad: pl ? pl.squad : 'U15', coachId: role === 'coach' ? myCoachId() : 'c1',
+        date: TODAY_ISO, kind: fd.get('kind') || 'training', source: ui.pendingVideoFile ? 'file' : 'link', src: '', poster: '',
+        fileName: ui.pendingVideoFile ? ui.pendingVideoFile.name : '', mediaId: null, link: link, notes: []
+      };
+      function finishVideo() { db.videos.push(vrec); save(); ui.pendingVideoFile = null; go('videos/' + vrec.id); toast('Video saved in this browser'); }
+      if (ui.pendingVideoFile) { vrec.mediaId = vrec.id; saveMedia(vrec.mediaId, ui.pendingVideoFile, finishVideo); }
+      else if (link) finishVideo();
+      else toast('Add a video file or a link');
+    }
+    if (kind === 'add-video-note') {
+      var video = db.videos.find(function (x) { return x.id === f.dataset.id; }); if (!video) return;
+      var text = String(fd.get('text') || '').trim(); if (!text) return;
+      var vidEl = document.getElementById('analysis-video');
+      var tsec = fd.get('time') !== '' && fd.get('time') != null ? num(fd.get('time')) : (vidEl ? vidEl.currentTime : 0);
+      video.notes = video.notes || [];
+      video.notes.push({ id: nextId('vn'), time: tsec, tag: fd.get('tag') || 'Technique', text: text, author: ROLES[role].name, date: TODAY_ISO });
+      save(); render(); toast('Note saved');
     }
   });
 
