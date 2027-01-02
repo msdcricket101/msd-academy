@@ -20,6 +20,13 @@ A clickable **mock-up** of a youth cricket academy / club management app, built 
 - **Video analysis:** play sample or uploaded clips and read timestamped coach notes. Uploads stay in the browser.
 - **Reports:** filter by player, add a report rating Fitness, Technique, Teamwork and Attitude with notes and a next goal.
 - **Fees & announcements:** record mock payments (admin), see 1-on-1 income, and post announcements that show up on the other dashboards.
+- **Player registration:** parents open `/register` without picking a role, complete a multi-step demo form, and the submission is stored on the server so it appears as a pending registration on the Admin dashboard on any device. Admin can approve or decline. The rest of the club demo stays sample data in the browser.
+
+## Registration hosting
+
+Shared registrations need the app server and its database. Run `npm install` and `npm start`, then open `http://127.0.0.1:8780/register`. The published registration link is `https://msd-academy.apps.grok.bot/register`. The form is labelled as a test registration: do not enter real children's medical details.
+
+Listing, viewing and approving registrations require a signed-in Grok account on the admin allowlist (`msdcricket101@gmail.com`). Submitting the form does not.
 
 ## Sample data
 

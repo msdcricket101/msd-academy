@@ -2,14 +2,23 @@
 (function () {
   'use strict';
 
-  var KEY = 'msdAcademyDemo.v2';
+  var KEY = 'msdAcademyDemo.v3';
   var ROLE_KEY = 'msdAcademyDemo.role';
+  var PARENT_KEY = 'msdAcademyDemo.parentId';
   var MEDIA_DB = 'msdAcademyDemoMedia';
   var SKILLS = ['Fitness', 'Technique', 'Teamwork', 'Attitude'];
   var SQUADS = ['U11', 'U13', 'U15', 'U17'];
   var POSITIONS = ['Batter', 'Bowler', 'All-rounder', 'Wicket-keeper'];
   var HOW_OUT = ['not out', 'bowled', 'caught', 'lbw', 'run out', 'stumped', 'hit wicket', 'retired'];
   var VIDEO_TAGS = ['Technique', 'Footwork', 'Bowling', 'Fielding', 'Keeping', 'Fitness', 'Match moment'];
+  var PACKAGES = [
+    { id: 'u11', squad: 'U11', name: 'U11 academy', fee: 300, detail: 'Weekly skills sessions and junior festivals' },
+    { id: 'u13', squad: 'U13', name: 'U13 academy', fee: 350, detail: 'Nets, fielding and club fixtures' },
+    { id: 'u15', squad: 'U15', name: 'U15 academy', fee: 400, detail: 'League matches and specialist coaching' },
+    { id: 'u17', squad: 'U17', name: 'U17 academy', fee: 400, detail: 'Match preparation and conditioning' }
+  ];
+  var REG_STEPS = ['Parent', 'Player', 'Cricket', 'Medical', 'Package', 'Consent', 'Review'];
+  var BOWL_STYLES = ['Right-arm fast', 'Right-arm medium', 'Right-arm off-spin', 'Right-arm leg-spin', 'Left-arm fast', 'Left-arm medium', 'Left-arm orthodox', 'Left-arm wrist-spin', 'Does not bowl'];
   var ROLES = {
     admin:  { label: 'Admin',  name: 'Naledi Mokoena',  sub: 'Club administrator' },
     coach:  { label: 'Coach',  name: 'Thabo Dlamini',   sub: 'Head coach · U13 & U15', coachId: 'c1' },
@@ -35,6 +44,27 @@
     if (diff === -1) return 'Yesterday';
     return fmtDate(s);
   }
+  function ageOn(dob, on) {
+    if (!dob) return null;
+    var d = parseISO(dob), ref = on || TODAY;
+    var age = ref.getFullYear() - d.getFullYear();
+    var m = ref.getMonth() - d.getMonth();
+    if (m < 0 || (m === 0 && ref.getDate() < d.getDate())) age--;
+    return age;
+  }
+  function seasonAge(dob) {
+    var year = TODAY.getMonth() >= 8 ? TODAY.getFullYear() : TODAY.getFullYear();
+    return ageOn(dob, new Date(year, 8, 1));
+  }
+  function suggestSquad(dob) {
+    var age = seasonAge(dob);
+    if (age == null) return 'U15';
+    if (age <= 11) return 'U11';
+    if (age <= 13) return 'U13';
+    if (age <= 15) return 'U15';
+    return 'U17';
+  }
+  function packageFor(squad) { return PACKAGES.find(function (p) { return p.squad === squad; }) || PACKAGES[2]; }
   function monthKey(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
   function monthLabel(k) { var p = k.split('-'); return MON[Number(p[1]) - 1] + ' ' + p[0]; }
   function rand(n) { return 'R' + Math.round(n).toLocaleString('en-ZA').replace(/,/g, ' '); }
@@ -274,9 +304,23 @@
       }
     ];
 
+    var parents = [
+      { id: 'pa1', name: 'Zanele Mahlangu', email: 'zanele@msdacademy.example', phone: '082 555 0101', playerIds: ['p1'] }
+    ];
+    var registrations = [
+      {
+        id: 'reg1', status: 'pending', submitted: iso(addDays(TODAY, -1)), parentId: null, playerId: null,
+        parentName: 'Nomsa Dube', parentEmail: 'nomsa.dube@example.com', parentPhone: '073 555 0144', parentRelation: 'Mother',
+        playerName: 'Karabo Dube', dob: iso(new Date(TODAY.getFullYear() - 12, 3, 18)), school: 'Parkview Primary',
+        squad: 'U13', battingHand: 'Right', battingOrder: 'Middle order', bowlingArm: 'Right', bowlingStyle: 'Right-arm medium', wicketkeeper: false,
+        medical: 'Mild asthma. Uses a blue inhaler before hard running.', emergencyName: 'Sipho Dube', emergencyPhone: '082 555 0160', emergencyRelation: 'Father',
+        packageId: 'u13', fee: 350, consentData: true, consentMedia: true, consentIndemnity: true
+      }
+    ];
     return {
       coaches: coaches, players: players, sessions: sessions, attendance: attendance, reports: reports, fees: fees,
-      announcements: announcements, scorecards: scorecards, slots: slots, bookings: bookings, videos: videos, seq: 200
+      announcements: announcements, scorecards: scorecards, slots: slots, bookings: bookings, videos: videos,
+      parents: parents, registrations: registrations, seq: 200
     };
   }
 
@@ -341,17 +385,54 @@
   if (!db.slots) db.slots = [];
   if (!db.bookings) db.bookings = [];
   if (!db.videos) db.videos = [];
+  if (!db.parents) db.parents = [{ id: 'pa1', name: 'Zanele Mahlangu', email: 'zanele@msdacademy.example', phone: '082 555 0101', playerIds: ['p1'] }];
+  if (!db.registrations) db.registrations = [];
   var role = null;
   try { role = localStorage.getItem(ROLE_KEY); } catch (e) { /* ignore */ }
   if (!ROLES[role]) role = null;
+  var activeParentId = 'pa1';
+  try { activeParentId = localStorage.getItem(PARENT_KEY) || 'pa1'; } catch (e) { /* ignore */ }
 
   var ui = {
     authTab: 'signin', playerQuery: '', playerSquad: 'all', coachQuery: '', peopleTab: 'players', weekOffset: 0,
     reportPlayer: 'all', feeFilter: 'all', roll: null, menuOpen: false,
     statsTab: 'cards', statsPlayer: 'all', statsComp: 'all',
     bookCoach: 'all', calView: 'week', calCoach: 'all', calSquad: 'all', calMonth: 0,
-    videoFilter: 'all', scoreDraft: null, pendingScoreFile: null, pendingVideoFile: null
+    videoFilter: 'all', scoreDraft: null, pendingScoreFile: null, pendingVideoFile: null,
+    parentChild: null, regStep: 0, regDraft: null, regDone: null, serverRegs: [], regApiError: '', regPoll: null
   };
+
+  function parentAccount(id) { return (db.parents || []).find(function (p) { return p.id === id; }); }
+  function syncParentRole() {
+    var pa = parentAccount(activeParentId) || (db.parents || [])[0];
+    if (!pa) return;
+    activeParentId = pa.id;
+    var kids = (pa.playerIds || []).map(player).filter(Boolean);
+    var child = ui.parentChild && pa.playerIds.indexOf(ui.parentChild) >= 0 ? player(ui.parentChild) : kids[0];
+    if (child) ui.parentChild = child.id;
+    ROLES.parent = {
+      label: 'Parent',
+      name: pa.name,
+      sub: child ? 'Parent of ' + child.name.split(' ')[0] : 'Registration pending approval',
+      playerId: child ? child.id : null,
+      parentId: pa.id
+    };
+  }
+  function setActiveParent(id) {
+    activeParentId = id || 'pa1';
+    ui.parentChild = null;
+    try { localStorage.setItem(PARENT_KEY, activeParentId); } catch (e) { /* ignore */ }
+    syncParentRole();
+  }
+  function parentChildren() {
+    var pa = parentAccount(ROLES.parent.parentId || activeParentId);
+    return pa ? (pa.playerIds || []).map(player).filter(Boolean) : [];
+  }
+  function pendingForParent() {
+    var pid = ROLES.parent.parentId || activeParentId;
+    return (db.registrations || []).filter(function (r) { return r.parentId === pid && r.status === 'pending'; });
+  }
+  syncParentRole();
 
   function nextId(prefix) { db.seq = (db.seq || 200) + 1; return prefix + db.seq; }
   function player(id) { return db.players.find(function (p) { return p.id === id; }); }
@@ -362,8 +443,29 @@
   function myCoachId() { return role === 'coach' ? ROLES.coach.coachId : null; }
   function visiblePlayers() {
     if (role === 'coach') { var sq = coach(myCoachId()).squads; return db.players.filter(function (p) { return sq.indexOf(p.squad) >= 0; }); }
-    if (role === 'player' || role === 'parent') { var p = player(myPlayerId()); return p ? [p] : []; }
+    if (role === 'parent') return parentChildren();
+    if (role === 'player') { var p = player(myPlayerId()); return p ? [p] : []; }
     return db.players.slice();
+  }
+  function familyPlayerIds() {
+    if (role === 'parent') return parentChildren().map(function (p) { return p.id; });
+    if (role === 'player') return myPlayerId() ? [myPlayerId()] : [];
+    return null;
+  }
+  function childSwitcher() {
+    if (role !== 'parent') return '';
+    var kids = parentChildren();
+    if (kids.length < 2) return '';
+    return '<div class="child-switch" role="group" aria-label="Choose child">' + kids.map(function (p) {
+      return '<button class="btn btn-sm ' + (p.id === myPlayerId() ? 'btn-primary' : 'btn-ghost') + '" data-action="pick-child" data-id="' + p.id + '">' + esc(p.name) + '</button>';
+    }).join('') + '</div>';
+  }
+  function pendingParentNotice() {
+    var pending = pendingForParent();
+    if (!pending.length) return '';
+    return '<div class="demo-note" style="margin-bottom:12px"><span aria-hidden="true">ℹ️</span><div><b>Registration pending</b>' +
+      pending.map(function (r) { return esc(r.playerName) + ' is waiting for admin approval.'; }).join(' ') +
+      ' This parent view only shows your own child.</div></div>';
   }
   function canSeePlayer(pid) { return visiblePlayers().some(function (p) { return p.id === pid; }); }
   function sessionKind(s) { return s.kind || (/match|festival/i.test(s.title) ? 'match' : 'training'); }
@@ -480,6 +582,7 @@
       }
       if (role === 'player' || role === 'parent') {
         var p = player(myPlayerId());
+        if (!p) return false;
         if (ev.type === 'one') return ev.booking && ev.booking.playerId === p.id;
         return ev.squad === p.squad;
       }
@@ -519,8 +622,32 @@
   };
   function route() {
     var h = (location.hash || '').replace(/^#\/?/, '');
+    if (!h && /\/register\/?$/.test(location.pathname)) h = 'register';
     var parts = h.split('/').filter(Boolean);
     return { page: parts[0] || 'home', arg: parts[1] || null };
+  }
+  function isRegisterRoute() {
+    var r = route();
+    return r.page === 'register';
+  }
+  function isAdminLoginRoute() {
+    if (/\/admin\/?$/.test(location.pathname) && !(location.hash || '').replace(/^#\/?/, '')) return true;
+    return route().page === 'admin';
+  }
+  function adminLoginPage() {
+    return '<div class="landing"><header class="hero"><div class="brand">' + crest() + '<div><div class="brand-name">MSD Academy</div><div class="brand-sub">Admin sign-in</div></div></div>' +
+      '<h1>Admin login.</h1><p class="lead">Enter the academy admin password. Registration review stays closed without it.</p></header>' +
+      '<div class="reg-shell"><section class="card"><form data-form="admin-login">' +
+      '<div class="field"><label for="admin-pass">Admin password</label><input id="admin-pass" name="password" type="password" autocomplete="current-password" required></div>' +
+      '<button class="btn btn-primary btn-block" type="submit">Sign in</button>' +
+      '<p class="small muted" style="margin-top:8px"><a href="/">Back to the demo</a></p></form></section></div></div>';
+  }
+  function registrationUrl() {
+    if (location.protocol === 'http:' || location.protocol === 'https:') return location.origin + '/register';
+    var base = location.href.split('#')[0].replace(/register\.html$/, 'index.html');
+    if (!/index\.html$/.test(base) && !/\/$/.test(base)) base = base.replace(/\/?$/, '/');
+    if (/\/$/.test(base)) base += 'index.html';
+    return base.replace(/index\.html$/, '') + '#/register';
   }
   function go(p) { location.hash = '#/' + p; }
 
@@ -528,8 +655,12 @@
   var app = document.getElementById('app');
   function render() {
     closeMenu();
+    syncParentRole();
+    if (isRegisterRoute()) { app.innerHTML = registrationPage(); window.scrollTo(0, 0); return; }
+    if (isAdminLoginRoute()) { app.innerHTML = adminLoginPage(); window.scrollTo(0, 0); return; }
     if (!role) { app.innerHTML = landing(); window.scrollTo(0, 0); return; }
     var r = route();
+    if (role === 'admin' && r.page === 'home') { startRegPoll(); if (!ui.serverRegsLoaded) { ui.serverRegsLoaded = true; refreshRegistrations(true); } }
     var nav = NAV[role];
     var hidden = { admin: ['attendance'] };
     var allowed = nav.some(function (n) { return n[0] === r.page; }) || (hidden[role] || []).indexOf(r.page) >= 0;
@@ -539,6 +670,198 @@
       '<p class="footer-note">MSD Academy demo · sample data only · changes are saved in this browser</p></main></div>' + bottomnav(nav, r.page);
     app.innerHTML = html;
     hydrateMedia();
+  }
+
+  /* ---------------- registration (public demo form) ---------------- */
+  function emptyRegDraft() {
+    return {
+      parentName: '', parentEmail: '', parentPhone: '', parentRelation: 'Mother',
+      playerName: '', dob: '', school: '', squad: 'U15',
+      battingHand: 'Right', battingOrder: 'Middle order', bowlingArm: 'Right', bowlingStyle: 'Right-arm medium', wicketkeeper: false,
+      medical: '', emergencyName: '', emergencyPhone: '', emergencyRelation: 'Parent',
+      packageId: 'u15', fee: 400,
+      consentData: false, consentMedia: false, consentIndemnity: false
+    };
+  }
+  function registrationUrlSafe() { return registrationUrl(); }
+  function captureRegStep() {
+    var f = document.querySelector('[data-form="reg-step"]');
+    if (!f || !ui.regDraft) return;
+    var fd = new FormData(f);
+    var d = ui.regDraft;
+    ['parentName', 'parentEmail', 'parentPhone', 'parentRelation', 'playerName', 'dob', 'school', 'squad',
+      'battingHand', 'battingOrder', 'bowlingArm', 'bowlingStyle', 'medical', 'emergencyName', 'emergencyPhone', 'emergencyRelation', 'packageId'].forEach(function (k) {
+      if (fd.get(k) != null) d[k] = String(fd.get(k));
+    });
+    if (f.querySelector('[name="wicketkeeper"]')) d.wicketkeeper = !!f.querySelector('[name="wicketkeeper"]').checked;
+    if (ui.regStep === 5) {
+      d.consentData = !!f.querySelector('[name="consentData"]') && f.querySelector('[name="consentData"]').checked;
+      d.consentMedia = !!f.querySelector('[name="consentMedia"]') && f.querySelector('[name="consentMedia"]').checked;
+      d.consentIndemnity = !!f.querySelector('[name="consentIndemnity"]') && f.querySelector('[name="consentIndemnity"]').checked;
+    }
+    if (d.dob) {
+      var suggested = suggestSquad(d.dob);
+      if (!d.squad || d._dob !== d.dob) { d.squad = suggested; d.packageId = packageFor(suggested).id; }
+      d._dob = d.dob;
+    }
+    var pkg = PACKAGES.find(function (p) { return p.id === d.packageId; }) || packageFor(d.squad);
+    d.packageId = pkg.id; d.squad = pkg.squad; d.fee = pkg.fee;
+  }
+  function regField(id, label, html) { return '<div class="field"><label for="' + id + '">' + label + '</label>' + html + '</div>'; }
+  function registrationPage() {
+    if (ui.regDone) {
+      var done = ui.regDone;
+      return '<div class="landing"><header class="hero"><div class="brand">' + crest() + '<div><div class="brand-name">MSD Academy</div><div class="brand-sub">Registration demo</div></div></div>' +
+        '<h1>Registration received.</h1><p class="lead">This is a demo confirmation. The admin can review it from any device.</p></header>' +
+        '<div class="reg-shell"><div class="demo-note"><span aria-hidden="true">ℹ️</span><div><b>Test registration - do not enter real children\'s medical details</b>The registration was sent to the academy admin. Approval is shared across devices.</div></div>' +
+        '<section class="card"><h2>Thank you, ' + esc(done.parentName.split(' ')[0]) + '</h2>' +
+        '<p>' + esc(done.playerName) + ' is now a <b>pending registration</b> for ' + esc(done.squad) + ' (' + rand(done.fee) + ' per month).</p>' +
+        '<div class="note"><b>Demo parent login created</b>Email: ' + esc(done.parentEmail) + '<br>Any password works in this demo.<br>Open the Parent dashboard after admin approval to see only this child.</div>' +
+        '<div class="inline-actions" style="margin-top:12px"><button class="btn btn-primary" data-action="demo-parent-login" data-id="' + esc(done.parentId) + '">Open parent view</button>' +
+        '<button class="btn btn-ghost" data-action="reg-again">Register another player</button>' +
+        '<a class="btn btn-ghost" href="#/">Back to demo home</a></div></section></div></div>';
+    }
+    if (!ui.regDraft) ui.regDraft = emptyRegDraft();
+    var d = ui.regDraft;
+    var step = ui.regStep || 0;
+    var body = '';
+    if (step === 0) {
+      body = regField('rgp-name', 'Parent / guardian name', '<input id="rgp-name" name="parentName" required value="' + esc(d.parentName) + '" placeholder="e.g. Nomsa Dube">') +
+        regField('rgp-rel', 'Relationship', '<select id="rgp-rel" name="parentRelation"><option' + (d.parentRelation === 'Mother' ? ' selected' : '') + '>Mother</option><option' + (d.parentRelation === 'Father' ? ' selected' : '') + '>Father</option><option' + (d.parentRelation === 'Guardian' ? ' selected' : '') + '>Guardian</option></select>') +
+        regField('rgp-email', 'Email', '<input id="rgp-email" name="parentEmail" type="email" required value="' + esc(d.parentEmail) + '" placeholder="you@example.com">') +
+        regField('rgp-phone', 'Phone', '<input id="rgp-phone" name="parentPhone" type="tel" required value="' + esc(d.parentPhone) + '" placeholder="08x xxx xxxx">');
+    } else if (step === 1) {
+      var age = d.dob ? seasonAge(d.dob) : null;
+      body = regField('rpl-name', 'Player name', '<input id="rpl-name" name="playerName" required value="' + esc(d.playerName) + '">') +
+        regField('rpl-dob', 'Date of birth', '<input id="rpl-dob" name="dob" type="date" required value="' + esc(d.dob) + '">') +
+        regField('rpl-school', 'School', '<input id="rpl-school" name="school" required value="' + esc(d.school) + '" placeholder="School name">') +
+        regField('rpl-squad', 'Age group', '<select id="rpl-squad" name="squad">' + SQUADS.map(function (s) { return '<option' + (s === d.squad ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>') +
+        '<p class="small muted">' + (age == null ? 'Age group is suggested from date of birth (age on 1 September).' : 'Suggested age group: <b>' + suggestSquad(d.dob) + '</b> · age ' + age + ' on 1 September.') + '</p>';
+    } else if (step === 2) {
+      body = '<div class="row2">' + regField('rc-hand', 'Batting hand', '<select id="rc-hand" name="battingHand"><option' + (d.battingHand === 'Right' ? ' selected' : '') + '>Right</option><option' + (d.battingHand === 'Left' ? ' selected' : '') + '>Left</option></select>') +
+        regField('rc-order', 'Batting order', '<select id="rc-order" name="battingOrder"><option' + (d.battingOrder === 'Opener' ? ' selected' : '') + '>Opener</option><option' + (d.battingOrder === 'Middle order' ? ' selected' : '') + '>Middle order</option><option' + (d.battingOrder === 'Lower order' ? ' selected' : '') + '>Lower order</option></select>') + '</div>' +
+        '<div class="row2">' + regField('rc-arm', 'Bowling arm', '<select id="rc-arm" name="bowlingArm"><option' + (d.bowlingArm === 'Right' ? ' selected' : '') + '>Right</option><option' + (d.bowlingArm === 'Left' ? ' selected' : '') + '>Left</option></select>') +
+        regField('rc-style', 'Bowling style', '<select id="rc-style" name="bowlingStyle">' + BOWL_STYLES.map(function (s) { return '<option' + (s === d.bowlingStyle ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>') + '</div>' +
+        '<label class="check"><input type="checkbox" name="wicketkeeper"' + (d.wicketkeeper ? ' checked' : '') + '> Wicketkeeper</label>';
+    } else if (step === 3) {
+      body = regField('rm-med', 'Medical information', '<textarea id="rm-med" name="medical" placeholder="Allergies, asthma, medication, or None">' + esc(d.medical) + '</textarea>') +
+        regField('rm-en', 'Emergency contact name', '<input id="rm-en" name="emergencyName" required value="' + esc(d.emergencyName) + '">') +
+        '<div class="row2">' + regField('rm-ep', 'Emergency phone', '<input id="rm-ep" name="emergencyPhone" type="tel" required value="' + esc(d.emergencyPhone) + '">') +
+        regField('rm-er', 'Relationship', '<input id="rm-er" name="emergencyRelation" value="' + esc(d.emergencyRelation) + '">') + '</div>';
+    } else if (step === 4) {
+      body = '<div class="choice">' + PACKAGES.map(function (p) {
+        return '<label><input type="radio" name="packageId" value="' + p.id + '"' + (d.packageId === p.id ? ' checked' : '') + '><span><b>' + esc(p.name) + '</b> · ' + rand(p.fee) + ' / month<br><span class="small muted">' + esc(p.detail) + '</span></span></label>';
+      }).join('') + '</div><p class="small muted" style="margin-top:8px">Fees are in rand. This demo does not take a real payment.</p>';
+    } else if (step === 5) {
+      body = '<p class="small muted">Sample wording for this demo only. This is not a real POPIA notice.</p>' +
+        '<label class="check"><input type="checkbox" name="consentData"' + (d.consentData ? ' checked' : '') + '><span><b>Data processing (sample)</b><br>I agree that MSD Academy may store this registration information to manage coaching, attendance and fees.</span></label>' +
+        '<label class="check"><input type="checkbox" name="consentMedia"' + (d.consentMedia ? ' checked' : '') + '><span><b>Photos and video (sample)</b><br>I agree that training and match photos or video may be used for coaching feedback inside the academy.</span></label>' +
+        '<label class="check"><input type="checkbox" name="consentIndemnity"' + (d.consentIndemnity ? ' checked' : '') + '><span><b>Indemnity (sample)</b><br>I understand cricket carries risk of injury and I confirm the medical details above are accurate for this demo.</span></label>';
+    } else {
+      body = '<dl class="review">' +
+        '<dt>Parent</dt><dd>' + esc(d.parentName) + ' · ' + esc(d.parentRelation) + '<br>' + esc(d.parentEmail) + ' · ' + esc(d.parentPhone) + '</dd>' +
+        '<dt>Player</dt><dd>' + esc(d.playerName) + ' · ' + esc(d.dob) + ' · ' + esc(d.school) + ' · ' + esc(d.squad) + '</dd>' +
+        '<dt>Cricket profile</dt><dd>' + esc(d.battingHand) + '-hand bat · ' + esc(d.battingOrder) + '<br>' + esc(d.bowlingStyle) + (d.wicketkeeper ? ' · Wicketkeeper' : '') + '</dd>' +
+        '<dt>Medical</dt><dd>' + esc(d.medical || 'None given') + '<br>Emergency: ' + esc(d.emergencyName) + ' · ' + esc(d.emergencyPhone) + '</dd>' +
+        '<dt>Package</dt><dd>' + esc(packageFor(d.squad).name) + ' · ' + rand(d.fee) + ' per month</dd>' +
+        '<dt>Consent</dt><dd>Data processing, photos/video and indemnity accepted (sample wording).</dd></dl>';
+    }
+    var steps = REG_STEPS.map(function (s, i) { return '<span class="' + (i === step ? 'on' : i < step ? 'done' : '') + '">' + (i + 1) + '. ' + s + '</span>'; }).join('');
+    return '<div class="landing"><header class="hero"><div class="brand">' + crest() + '<div><div class="brand-name">MSD Academy</div><div class="brand-sub">New player registration</div></div></div>' +
+      '<h1>Register a player.</h1><p class="lead">A phone-friendly form for parents. Demo only — use made-up details.</p></header>' +
+      '<div class="reg-shell"><div class="demo-note"><span aria-hidden="true">ℹ️</span><div><b>Test registration - do not enter real children\'s medical details</b>This is a demo form. Use made-up details only. Submissions are stored for the academy admin to review. Fees are sample amounts in rand.</div></div>' +
+      '<div class="steps">' + steps + '</div>' +
+      '<form class="card" data-form="reg-step"><h2 style="margin-bottom:12px">' + REG_STEPS[step] + '</h2>' + body +
+      '<div class="modal-actions" style="margin-top:14px">' +
+      (step > 0 ? '<button type="button" class="btn btn-ghost" data-action="reg-back">Back</button>' : '<a class="btn btn-ghost" href="#/">Cancel</a>') +
+      (step < 6 ? '<button type="submit" class="btn btn-primary">Continue</button>' : '<button type="submit" class="btn btn-primary">Submit registration</button>') +
+      '</div></form></div></div>';
+  }
+  function api(path, opts) {
+    opts = opts || {};
+    opts.credentials = 'same-origin';
+    return fetch(path, opts).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (body) {
+        if (!res.ok) throw new Error(body.error || 'Request failed');
+        return body;
+      });
+    });
+  }
+  function refreshRegistrations(thenRender) {
+    return api('/api/registrations').then(function (body) {
+      ui.serverRegs = body.registrations || [];
+      ui.regApiError = '';
+      if (thenRender && role === 'admin' && route().page === 'home') render();
+    }).catch(function () {
+      ui.regApiError = 'Registration admin is limited to the signed-in academy owner. Refresh after signing in.';
+      if (thenRender && role === 'admin' && route().page === 'home') render();
+    });
+  }
+  function startRegPoll() {
+    if (ui.regPoll) return;
+    ui.regPoll = setInterval(function () {
+      if (role === 'admin' && route().page === 'home' && !document.getElementById('overlay')) refreshRegistrations(true);
+    }, 8000);
+  }
+  function submitRegistration() {
+    var d = ui.regDraft;
+    if (!d || !d.parentName || !d.playerName || !d.consentData || !d.consentMedia || !d.consentIndemnity) return Promise.resolve(false);
+    return api('/api/registrations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(d)
+    }).then(function (body) {
+      var reg = body.registration || {};
+      if (reg.parentId && !(db.parents || []).some(function (p) { return p.id === reg.parentId; })) {
+        db.parents.push({ id: reg.parentId, name: d.parentName, email: d.parentEmail, phone: d.parentPhone, playerIds: [] });
+        save();
+      }
+      ui.regDone = { parentName: d.parentName, playerName: d.playerName, parentEmail: d.parentEmail, squad: d.squad, fee: d.fee, parentId: reg.parentId || '' };
+      ui.regDraft = null; ui.regStep = 0;
+      return true;
+    });
+  }
+  function applyApprovedLocally(reg) {
+    if (!reg || db.players.some(function (p) { return p.registrationId === reg.id; })) return;
+    var rolePos = reg.wicketkeeper ? 'Wicket-keeper' : (reg.bowlingStyle === 'Does not bowl' ? 'Batter' : (reg.battingOrder === 'Lower order' ? 'Bowler' : 'All-rounder'));
+    var pid = nextId('p');
+    db.players.push({
+      id: pid, name: reg.playerName, squad: reg.squad, position: rolePos, parent: reg.parentName, number: 0, joined: TODAY_ISO,
+      dob: reg.dob, school: reg.school, battingHand: reg.battingHand, battingOrder: reg.battingOrder, bowlingArm: reg.bowlingArm, bowlingStyle: reg.bowlingStyle, wicketkeeper: !!reg.wicketkeeper,
+      registrationId: reg.id
+    });
+    db.fees.push({ id: nextId('f'), playerId: pid, month: monthKey(TODAY), amount: reg.fee, status: 'due', paidOn: null, method: null });
+    var email = String(reg.parentEmail || '').toLowerCase();
+    var pa = (db.parents || []).find(function (p) { return String(p.email || '').toLowerCase() === email; });
+    if (!pa) {
+      pa = { id: reg.parentId || nextId('pa'), name: reg.parentName, email: reg.parentEmail, phone: reg.parentPhone, playerIds: [] };
+      db.parents.push(pa);
+    }
+    if (pa.playerIds.indexOf(pid) < 0) pa.playerIds.push(pid);
+    save();
+  }
+  function pendingRegistrationsCard() {
+    var pending = (ui.serverRegs || []).filter(function (r) { return r.status === 'pending'; });
+    return '<section class="card section"><div class="card-head"><h2>Pending registrations</h2><div class="inline-actions"><span class="badge ' + (pending.length ? 'b-warn' : 'b-ok') + '">' + pending.length + '</span>' +
+      '<button class="btn btn-sm btn-ghost" data-action="refresh-regs">Refresh</button></div></div>' +
+      (ui.regApiError ? '<p class="small muted">' + esc(ui.regApiError) + '</p>' : '<p class="small muted">Shared across devices. This list refreshes automatically.</p>') +
+      (pending.map(function (r) {
+        return '<div class="item"><div class="grow"><div class="t">' + esc(r.playerName) + '</div><div class="s">' + esc(r.squad) + ' · ' + esc(r.school || '') + ' · ' + rand(r.fee) + '/month</div>' +
+          '<div class="s">Parent: ' + esc(r.parentName) + ' · ' + esc(r.parentPhone) + '</div>' +
+          '<div class="s">Test registration · medical note held for admin review</div></div>' +
+          '<div class="fee-act"><button class="btn btn-sm btn-primary" data-action="approve-reg" data-id="' + esc(r.id) + '">Approve</button>' +
+          '<button class="btn btn-sm btn-ghost" data-action="reject-reg" data-id="' + esc(r.id) + '">Decline</button></div></div>';
+      }).join('') || '<div class="empty">No pending registrations.</div>') + '</section>';
+  }
+  function shareRegistrationCard() {
+    var url = registrationUrlSafe();
+    var wa = 'https://wa.me/?text=' + encodeURIComponent('MSD Academy player registration (demo): ' + url);
+    return '<section class="card section"><div class="card-head"><h2>Share registration link</h2></div>' +
+      '<p class="small muted">Send this demo link to parents. It opens the registration form without choosing a role.</p>' +
+      '<div class="field"><label for="reg-link">Registration link</label><input id="reg-link" readonly value="' + esc(url) + '"></div>' +
+      '<div class="share-row"><button class="btn btn-primary" data-action="copy-reg-link">Copy link</button>' +
+      '<a class="btn btn-gold" target="_blank" rel="noopener" href="' + wa + '">Share on WhatsApp</a>' +
+      '<a class="btn btn-ghost" href="#/register">Open form</a></div></section>';
   }
 
   /* ---------------- landing ---------------- */
@@ -567,7 +890,8 @@
       roles.map(function (r) { return '<button class="role-btn" data-action="demo" data-role="' + r[0] + '"><span class="ico">' + icon(r[1]) + '</span><strong>' + r[2] + '</strong><span>' + r[3] + '</span></button>'; }).join('') +
       '</div></section>' +
       '<section class="card"><div class="tabs" role="tablist"><button role="tab" data-action="authtab" data-tab="signin" aria-selected="' + (ui.authTab === 'signin') + '">Sign in</button>' +
-      '<button role="tab" data-action="authtab" data-tab="register" aria-selected="' + (ui.authTab === 'register') + '">Register</button></div>' + form + '</section></div></div>';
+      '<button role="tab" data-action="authtab" data-tab="register" aria-selected="' + (ui.authTab === 'register') + '">Register</button></div>' + form +
+      '<p class="small muted" style="margin-top:10px"><a href="#/register">Open the parent registration form</a> · demo only, no role needed.</p></section></div></div>';
   }
 
   /* ---------------- shell ---------------- */
@@ -702,6 +1026,8 @@
       [['people', 'users', 'Players & coaches'], ['calendar', 'calendar', 'Coaching calendar'], ['stats', 'bat', 'Scorecards'], ['bookings', 'book', '1-on-1 bookings'], ['videos', 'video', 'Video analysis'], ['fees', 'money', 'Fees & payments'], ['schedule', 'calendar', 'Schedules'], ['announcements', 'megaphone', 'Announcements']].map(function (q) {
         return '<button data-action="nav" data-page="' + q[0] + '"><span class="ico">' + icon(q[1]) + '</span>' + q[2] + '</button>';
       }).join('') + '</div></div>' +
+      '<div class="share-row section"><a class="btn btn-ghost" href="/admin">Admin login</a><button class="btn btn-ghost" data-action="admin-logout">Admin logout</button></div>' +
+      shareRegistrationCard() + pendingRegistrationsCard() +
       '<div class="two-col section"><section class="card"><div class="card-head"><h2>Next sessions</h2><button class="btn btn-sm btn-ghost" data-action="nav" data-page="calendar">Calendar</button></div><div class="list">' +
       (next.map(function (s) { return sessionItem(s); }).join('') || '<div class="empty">No upcoming sessions.</div>') + '</div></section>' +
       '<section class="card"><div class="card-head"><h2>Recent announcements</h2><button class="btn btn-sm btn-ghost" data-action="nav" data-page="announcements">Manage</button></div>' + announceList(announcementsFor(), 3) + '</section></div>';
@@ -740,7 +1066,7 @@
   /* ---------------- schedule (shared) ---------------- */
   function scheduleScope() {
     if (role === 'coach') { var cid = ROLES.coach.coachId; return function (s) { return s.coachId === cid; }; }
-    if (role === 'player' || role === 'parent') { var p = player(ROLES[role].playerId); return function (s) { return s.squad === p.squad; }; }
+    if (role === 'player' || role === 'parent') { var p = player(ROLES[role].playerId); return function (s) { return p && s.squad === p.squad; }; }
     return null;
   }
   function schedulePage(r) {
@@ -814,6 +1140,7 @@
   }
   function personalAttendancePage() {
     var pid = ROLES[role].playerId, p = player(pid);
+    if (!p) return pageHead('Attendance') + pendingParentNotice() + '<section class="card"><div class="empty">Attendance appears after approval.</div></section>';
     return pageHead(role === 'parent' ? esc(p.name) + '’s attendance' : 'My attendance', esc(p.squad) + ' · ' + esc(p.position)) +
       attendanceSummaryCard(pid) + '<section class="card section"><div class="card-head"><h2>Session history</h2></div>' + attendanceHistory(pid, 20) + '</section>';
   }
@@ -851,6 +1178,7 @@
   PAGES['coach:reports'] = reportsManagePage;
   function personalReportsPage() {
     var pid = ROLES[role].playerId, p = player(pid);
+    if (!p) return pageHead('Reports') + pendingParentNotice() + '<section class="card"><div class="empty">Reports appear after approval.</div></section>';
     var list = reportsFor(pid);
     return pageHead(role === 'parent' ? esc(p.name) + '’s development' : 'My development', 'Performance and development reports from the coaches') +
       (list.map(function (x) { return reportCard(x, false); }).join('') || '<section class="card"><div class="empty">No reports yet.</div></section>');
@@ -883,6 +1211,7 @@
   };
   PAGES['parent:fees'] = function () {
     var pid = ROLES.parent.playerId, p = player(pid);
+    if (!p) return pageHead('Fee statements') + pendingParentNotice() + '<section class="card"><div class="empty">Fees appear after the registration is approved.</div></section>';
     var fees = db.fees.filter(function (f) { return f.playerId === pid; }).sort(function (a, b) { return b.month.localeCompare(a.month); });
     var due = fees.filter(function (f) { return f.status !== 'paid'; }).reduce(function (t, f) { return t + f.amount; }, 0);
     var books = db.bookings.filter(function (b) { return b.playerId === pid && b.paid; });
@@ -902,7 +1231,7 @@
   function announcementsPage() {
     var canPost = role === 'admin' || role === 'coach';
     var aud = null;
-    if (role === 'player' || role === 'parent') { var p = player(ROLES[role].playerId); aud = [p.squad, role === 'parent' ? 'Parents' : 'Players']; }
+    if (role === 'player' || role === 'parent') { var p = player(ROLES[role].playerId); aud = p ? [p.squad, role === 'parent' ? 'Parents' : 'Players'] : [role === 'parent' ? 'Parents' : 'Players']; }
     var list = announcementsFor(aud);
     return pageHead('Announcements', list.length + ' club notice' + (list.length === 1 ? '' : 's'), canPost ? '<button class="btn btn-primary" data-action="add-announce">' + icon('plus') + 'New announcement</button>' : '') +
       '<section class="card">' + announceList(list) + '</section>';
@@ -967,29 +1296,40 @@
   }
   function scorecardDetail(id) {
     var sc = db.scorecards.find(function (x) { return x.id === id; });
-    if (!sc) return pageHead('Scorecard') + '<section class="card"><div class="empty">Scorecard not found.</div></section>';
+    var family = familyPlayerIds();
+    if (!sc || (family && scorecardsVisible().every(function (x) { return x.id !== sc.id; }))) {
+      return pageHead('Scorecard') + '<section class="card"><div class="empty">Scorecard not found.</div></section>';
+    }
+    var batting = (sc.batting || []).filter(function (r) { return !family || family.indexOf(r.playerId) >= 0; });
+    var bowling = (sc.bowling || []).filter(function (r) { return !family || family.indexOf(r.playerId) >= 0; });
     var preview = '';
-    if (sc.mediaId || sc.src) {
+    if (!family && (sc.mediaId || sc.src)) {
       if (sc.fileKind === 'pdf') preview = '<iframe class="score-frame" title="Scorecard PDF"' + mediaAttr(sc) + '></iframe><p class="small muted"><a' + (sc.mediaId ? ' data-media-id="' + esc(sc.mediaId) + '"' : ' href="' + esc(sc.src) + '"') + ' target="_blank" rel="noopener">Open PDF</a></p>';
       else preview = '<img class="score-preview" alt="Scorecard for ' + esc(sc.title) + '"' + mediaAttr(sc) + '>';
+    } else if (family) {
+      preview = '<p class="small muted">Only your child’s figures are shown. Other players’ scores stay private.</p>';
     }
+    var own = batting[0];
     return pageHead(esc(sc.title), fmtLong(sc.date) + ' · ' + esc(sc.competition) + ' · vs ' + esc(sc.opponent), '<button class="btn btn-ghost btn-sm" data-action="nav" data-page="stats">Back</button>') +
-      '<div class="grid stats">' + stat('Total', (sc.total || 0) + '/' + (sc.wickets || 0), (sc.overs || '') + ' overs') +
-      stat('Competition', esc(sc.competition), esc(sc.format || '')) +
-      stat('Squad', esc(sc.squad), esc(sc.venue || '')) +
-      stat('Result', esc(sc.result || '—'), '') + '</div>' +
+      '<div class="grid stats">' + (family
+        ? stat('Runs', own ? own.runs : '—', own ? own.balls + ' balls' : 'Did not bat') + stat('Competition', esc(sc.competition), esc(sc.format || '')) +
+          stat('Squad', esc(sc.squad), esc(sc.venue || '')) + stat('Wickets', bowling[0] ? bowling[0].wickets : 0, bowling[0] ? fmtOvers(bowling[0].overs) + ' overs' : 'Did not bowl')
+        : stat('Total', (sc.total || 0) + '/' + (sc.wickets || 0), (sc.overs || '') + ' overs') +
+          stat('Competition', esc(sc.competition), esc(sc.format || '')) +
+          stat('Squad', esc(sc.squad), esc(sc.venue || '')) +
+          stat('Result', esc(sc.result || '—'), '')) + '</div>' +
       (preview ? '<section class="card section">' + preview + '</section>' : '') +
       '<section class="card section"><div class="card-head"><h2>Batting</h2></div><div class="table-wrap"><table><thead><tr><th>Batter</th><th>How out</th><th class="num">R</th><th class="num">B</th><th class="num">4s</th><th class="num">6s</th><th class="num">SR</th></tr></thead><tbody>' +
-      (sc.batting || []).map(function (r) {
+      (batting.map(function (r) {
         var p = player(r.playerId);
         return '<tr><td>' + esc(p ? p.name : r.playerId) + '</td><td>' + esc(r.notOut ? 'not out' : r.howOut) + '</td><td class="num">' + num(r.runs) + '</td><td class="num">' + num(r.balls) + '</td><td class="num">' + num(r.fours) + '</td><td class="num">' + num(r.sixes) + '</td><td class="num">' + strikeRate(r.runs, r.balls) + '</td></tr>';
-      }).join('') + '</tbody></table></div></section>' +
+      }).join('') || '<tr><td colspan="7">No batting figures for this player.</td></tr>') + '</tbody></table></div></section>' +
       '<section class="card section"><div class="card-head"><h2>Bowling</h2></div><div class="table-wrap"><table><thead><tr><th>Bowler</th><th class="num">O</th><th class="num">M</th><th class="num">R</th><th class="num">W</th><th class="num">Econ</th></tr></thead><tbody>' +
-      (sc.bowling || []).map(function (r) {
+      (bowling.map(function (r) {
         var p = player(r.playerId);
         return '<tr><td>' + esc(p ? p.name : r.playerId) + '</td><td class="num">' + fmtOvers(r.overs) + '</td><td class="num">' + num(r.maidens) + '</td><td class="num">' + num(r.runs) + '</td><td class="num">' + num(r.wickets) + '</td><td class="num">' + economy(r.runs, r.overs) + '</td></tr>';
-      }).join('') + '</tbody></table></div></section>' +
-      (sc.notes ? '<div class="note section">' + esc(sc.notes) + '</div>' : '');
+      }).join('') || '<tr><td colspan="6">No bowling figures for this player.</td></tr>') + '</tbody></table></div></section>' +
+      (!family && sc.notes ? '<div class="note section">' + esc(sc.notes) + '</div>' : '');
   }
   function statsTable() {
     var list = visiblePlayers().filter(function (p) { return ui.statsPlayer === 'all' || p.id === ui.statsPlayer; });
@@ -1003,8 +1343,11 @@
     if (r.arg === 'new') return scorecardFormPage();
     if (r.arg) return scorecardDetail(r.arg);
     var cards = scorecardsVisible().filter(function (sc) { return ui.statsComp === 'all' || sc.competition === ui.statsComp; });
-    var title = role === 'player' ? 'My stats' : role === 'parent' ? esc(player(myPlayerId()).name) + '’s stats' : 'Scorecards & stats';
-    var html = pageHead(title, 'Club, school and friendly games roll up per player', '<button class="btn btn-primary" data-action="nav" data-page="stats/new">' + icon('plus') + 'Add scorecard</button>') +
+    if ((role === 'parent' || role === 'player') && !myPlayerId()) {
+      return pageHead('Stats') + pendingParentNotice() + '<section class="card"><div class="empty">Stats appear after the registration is approved.</div></section>';
+    }
+    var title = role === 'player' ? 'My stats' : role === 'parent' ? esc((player(myPlayerId()) || {}).name || 'Child') + '’s stats' : 'Scorecards & stats';
+    var html = childSwitcher() + pageHead(title, role === 'parent' ? 'Only your child’s figures are shown' : 'Club, school and friendly games roll up per player', '<button class="btn btn-primary" data-action="nav" data-page="stats/new">' + icon('plus') + 'Add scorecard</button>') +
       '<div class="tabs" role="tablist"><button role="tab" data-action="statstab" data-tab="cards" aria-selected="' + (ui.statsTab === 'cards') + '">Scorecards</button>' +
       '<button role="tab" data-action="statstab" data-tab="players" aria-selected="' + (ui.statsTab === 'players') + '">Player stats</button></div>';
     if (role === 'player' || role === 'parent') html += '<section class="card" style="margin-bottom:12px"><div class="card-head"><h2>Season snapshot</h2></div>' + statsSnapshot(myPlayerId()) + '</section>';
@@ -1018,7 +1361,12 @@
         return '<button data-action="statscomp" data-f="' + f[0] + '" aria-pressed="' + (ui.statsComp === f[0]) + '">' + f[1] + '</button>';
       }).join('') + '</div></div>' +
         '<section class="card"><div class="list">' + (cards.map(function (sc) {
-          return '<div class="item"><div class="grow"><div class="t">' + esc(sc.title) + '</div><div class="s">' + fmtDate(sc.date) + ' · ' + esc(sc.competition) + ' · ' + esc(sc.squad) + ' · ' + (sc.total || 0) + '/' + (sc.wickets || 0) + '</div><div class="s">' + esc(sc.result || '') + '</div></div>' +
+          var mine = (sc.batting || []).find(function (r) { return r.playerId === myPlayerId(); });
+          var line = (role === 'parent' || role === 'player')
+            ? (mine ? mine.runs + ' runs' : 'Played')
+            : ((sc.total || 0) + '/' + (sc.wickets || 0));
+          return '<div class="item"><div class="grow"><div class="t">' + esc(sc.title) + '</div><div class="s">' + fmtDate(sc.date) + ' · ' + esc(sc.competition) + ' · ' + esc(sc.squad) + ' · ' + line + '</div>' +
+            ((role === 'parent' || role === 'player') ? '' : '<div class="s">' + esc(sc.result || '') + '</div>') + '</div>' +
             '<button class="btn btn-sm btn-ghost" data-action="nav" data-page="stats/' + sc.id + '">Open</button></div>';
         }).join('') || '<div class="empty">No scorecards in this view.</div>') + '</div></section>';
     }
@@ -1032,7 +1380,8 @@
     if (role === 'player' || role === 'parent') {
       var slots = openSlots().filter(function (s) { return ui.bookCoach === 'all' || s.coachId === ui.bookCoach; });
       var p = player(myPlayerId());
-      return pageHead(role === 'parent' ? 'Book a 1-on-1' : 'Book a 1-on-1', 'Private sessions with academy coaches · prices in rand', '') +
+      if (!p) return pageHead('Book a 1-on-1') + pendingParentNotice() + '<section class="card"><div class="empty">Booking opens after the registration is approved.</div></section>';
+      return childSwitcher() + pageHead(role === 'parent' ? 'Book a 1-on-1' : 'Book a 1-on-1', 'Private sessions with academy coaches · prices in rand', '') +
         '<div class="demo-note"><span aria-hidden="true">ℹ️</span><div><b>Demo payment</b>Booking a session walks through a mock payment in rand. Nothing is charged and no card details are sent anywhere.</div></div>' +
         '<div class="search section"><select id="book-coach" aria-label="Filter by coach"><option value="all">All coaches</option>' + db.coaches.map(function (c) { return '<option value="' + c.id + '"' + (ui.bookCoach === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></div>' +
         '<section class="card"><div class="card-head"><h2>Coach availability</h2><span class="small muted">' + slots.length + ' open slots</span></div>' +
@@ -1210,6 +1559,10 @@
   /* ---------------- PARENT home ---------------- */
   PAGES['parent:home'] = function () {
     var p = player(ROLES.parent.playerId);
+    if (!p) {
+      return pageHead('Hi, ' + esc(ROLES.parent.name.split(' ')[0]), 'Parent view · only your own child') + pendingParentNotice() +
+        '<section class="card"><div class="empty">Your child’s schedule, attendance, stats, videos, bookings and fees will show here after admin approval.</div></section>';
+    }
     var next = upcoming(function (s) { return s.squad === p.squad; });
     var latest = reportsFor(p.id)[0];
     var fees = db.fees.filter(function (f) { return f.playerId === p.id; });
@@ -1217,7 +1570,7 @@
     var dueAmt = due.reduce(function (t, f) { return t + f.amount; }, 0);
     var a = attendanceStats(p.id);
     var st = playerStats(p.id);
-    return pageHead('Hi, ' + esc(ROLES.parent.name.split(' ')[0]), 'Following ' + esc(p.name) + ' · ' + esc(p.squad)) +
+    return childSwitcher() + pendingParentNotice() + pageHead('Hi, ' + esc(ROLES.parent.name.split(' ')[0]), 'Following ' + esc(p.name) + ' · ' + esc(p.squad) + ' · only your child') +
       '<section class="card" style="display:flex;gap:12px;align-items:center"><div class="pic" style="width:52px;height:52px;font-size:1rem">' + initials(p.name) + '</div><div class="grow"><h2>' + esc(p.name) + '</h2><div class="small muted">' + esc(p.squad) + ' · ' + esc(p.position) + ' · #' + esc(p.number) + '</div></div>' +
       '<div style="text-align:right"><span class="badge ' + (a.pct >= 85 ? 'b-ok' : 'b-warn') + '">' + a.pct + '% attendance</span><div style="margin-top:4px">' + (dueAmt ? '<span class="badge b-bad">' + rand(dueAmt) + ' due</span>' : '<span class="badge b-ok">Fees paid</span>') + '</div></div></section>' +
       '<section class="card section"><div class="card-head"><h2>' + esc(p.name.split(' ')[0]) + '’s stats</h2><button class="btn btn-sm btn-ghost" data-action="nav" data-page="stats">Scorecards</button></div>' + statsSnapshot(p.id) +
@@ -1441,6 +1794,36 @@
         if (f) { f.status = 'due'; f.paidOn = null; f.method = null; save(); render(); toast('Marked as due again'); }
         break;
       }
+      case 'reg-back': captureRegStep(); ui.regStep = Math.max(0, (ui.regStep || 0) - 1); render(); window.scrollTo(0, 0); break;
+      case 'reg-again': ui.regDone = null; ui.regDraft = emptyRegDraft(); ui.regStep = 0; render(); break;
+      case 'demo-parent-login': if (t.dataset.id) setActiveParent(t.dataset.id); signIn('parent', 'Parent view opened (demo)'); break;
+      case 'copy-reg-link': {
+        var link = registrationUrl();
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(function () { toast('Registration link copied'); }).catch(function () { toast(link); });
+        else toast(link);
+        break;
+      }
+      case 'admin-logout':
+        api('/api/admin/logout', { method: 'POST' }).then(function () { toast('Admin signed out'); refreshRegistrations(true); }).catch(function () { toast('Could not sign out'); });
+        break;
+      case 'refresh-regs': refreshRegistrations(true); toast('Registrations refreshed'); break;
+      case 'approve-reg': {
+        var approveId = t.dataset.id;
+        api('/api/registrations/' + encodeURIComponent(approveId), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'approved' }) })
+          .then(function (body) { applyApprovedLocally(body.registration); return refreshRegistrations(false); })
+          .then(function () { render(); toast('Registration approved'); })
+          .catch(function () { toast('Could not approve registration'); });
+        break;
+      }
+      case 'reject-reg': {
+        var rejectId = t.dataset.id;
+        api('/api/registrations/' + encodeURIComponent(rejectId), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'declined' }) })
+          .then(function () { return refreshRegistrations(false); })
+          .then(function () { render(); toast('Registration declined'); })
+          .catch(function () { toast('Could not decline registration'); });
+        break;
+      }
+      case 'pick-child': ui.parentChild = t.dataset.id; syncParentRole(); render(); break;
       case 'statstab': ui.statsTab = t.dataset.tab; render(); break;
       case 'statscomp': ui.statsComp = t.dataset.f; render(); break;
       case 'add-bat-row': captureScoreDraft(); ui.scoreDraft.batting.push(emptyBatRow()); render(); break;
@@ -1488,6 +1871,15 @@
     if (el.id === 'cal-squad') { ui.calSquad = el.value; render(); }
     if (el.id === 'sc-file' && el.files && el.files[0]) { ui.pendingScoreFile = el.files[0]; toast('Scorecard file selected (stays in this browser)'); }
     if (el.id === 'vd-file' && el.files && el.files[0]) { ui.pendingVideoFile = el.files[0]; toast('Video selected (stays in this browser)'); }
+    if (el.id === 'rpl-dob') {
+      captureRegStep();
+      if (ui.regDraft && ui.regDraft.dob) {
+        ui.regDraft.squad = suggestSquad(ui.regDraft.dob);
+        ui.regDraft.packageId = packageFor(ui.regDraft.squad).id;
+        ui.regDraft.fee = packageFor(ui.regDraft.squad).fee;
+      }
+      render();
+    }
   });
   function rerenderKeepFocus(id) {
     render();
@@ -1501,8 +1893,40 @@
     if (!kind) return;
     e.preventDefault();
     var fd = new FormData(f);
-    if (kind === 'signin') { signIn(fd.get ? (document.getElementById('li-role').value) : 'admin', 'Signed in (demo)'); return; }
-    if (kind === 'register') { var rr = document.getElementById('rg-role').value; signIn(rr, 'Registration received (demo). Welcome!'); return; }
+    if (kind === 'admin-login') {
+      var password = String((document.getElementById('admin-pass') || {}).value || '');
+      api('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: password }) })
+        .then(function () {
+          role = 'admin';
+          try { localStorage.setItem(ROLE_KEY, 'admin'); } catch (e) { /* ignore */ }
+          location.href = '/#/home';
+        })
+        .catch(function () { toast('Admin sign-in failed'); });
+      return;
+    }
+    if (kind === 'signin') {
+      var email = String((document.getElementById('li-email') || {}).value || '').trim().toLowerCase();
+      var matched = (db.parents || []).find(function (p) { return String(p.email || '').toLowerCase() === email; });
+      if (matched) { setActiveParent(matched.id); signIn('parent', 'Signed in as parent (demo)'); return; }
+      signIn(document.getElementById('li-role').value, 'Signed in (demo)'); return;
+    }
+    if (kind === 'register') { location.hash = '#/register'; return; }
+    if (kind === 'reg-step') {
+      captureRegStep();
+      var d = ui.regDraft;
+      if (ui.regStep === 0 && (!d.parentName || !d.parentEmail || !d.parentPhone)) { toast('Please complete parent details'); return; }
+      if (ui.regStep === 1 && (!d.playerName || !d.dob || !d.school)) { toast('Please complete player details'); return; }
+      if (ui.regStep === 3 && (!d.emergencyName || !d.emergencyPhone)) { toast('Please add an emergency contact'); return; }
+      if (ui.regStep === 5 && (!d.consentData || !d.consentMedia || !d.consentIndemnity)) { toast('Please tick all sample consent boxes'); return; }
+      if (ui.regStep >= 6) {
+        submitRegistration().then(function (ok) {
+          if (!ok) { toast('Please complete the registration'); return; }
+          render(); toast('Registration submitted for admin review');
+        }).catch(function () { toast('Could not submit registration'); });
+        return;
+      }
+      ui.regStep++; render(); window.scrollTo(0, 0); return;
+    }
     if (kind === 'add-player') {
       var name = String(fd.get('name') || '').trim(); if (!name) return;
       var sq = fd.get('squad');
