@@ -1,8 +1,14 @@
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { sql } from './lib/db.mjs';
 import { getIdentity } from './cursor/identity.js';
+
+const SESSION_COOKIE = 'msd_admin_session';
+const SESSION_MS = 8 * 60 * 60 * 1000;
+const LOCK_AFTER = 5;
+const LOCK_MS = 15 * 60 * 1000;
 
 const ADMIN_EMAILS = new Set(['msdcricket101@gmail.com']);
 
@@ -28,21 +34,103 @@ function send(res, status, body, type = 'application/json; charset=utf-8', cache
   res.end(payload);
 }
 
-async function requireAdmin(req, res) {
+function parseCookies(req) {
+  const out = {};
+  String(req.headers.cookie || '').split(';').forEach((part) => {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  });
+  return out;
+}
+
+function safeEqual(a, b) {
+  const left = Buffer.from(String(a));
+  const right = Buffer.from(String(b));
+  const len = Math.max(left.length, right.length, 1);
+  const aa = Buffer.alloc(len);
+  const bb = Buffer.alloc(len);
+  left.copy(aa);
+  right.copy(bb);
+  return timingSafeEqual(aa, bb) && left.length === right.length;
+}
+
+async function sessionSecret() {
+  const rows = await sql('select value from app_kv where name = $1', ['session_secret']);
+  if (rows[0]?.value) return rows[0].value;
+  const value = randomBytes(32).toString('hex');
+  await sql('insert into app_kv (name, value) values ($1, $2) on conflict (name) do nothing', ['session_secret', value]);
+  const again = await sql('select value from app_kv where name = $1', ['session_secret']);
+  return again[0].value;
+}
+
+async function signSession(expiresAt) {
+  const secret = await sessionSecret();
+  const payload = String(expiresAt);
+  const sig = createHmac('sha256', secret).update(payload).digest('hex');
+  return payload + '.' + sig;
+}
+
+async function sessionValid(req) {
+  const raw = parseCookies(req)[SESSION_COOKIE];
+  if (!raw || !raw.includes('.')) return false;
+  const [payload, sig] = raw.split('.');
+  const expiresAt = Number(payload);
+  if (!Number.isFinite(expiresAt) || expiresAt < Date.now()) return false;
+  const secret = await sessionSecret();
+  const expected = createHmac('sha256', secret).update(payload).digest('hex');
+  return safeEqual(sig, expected);
+}
+
+function cookieHeader(value, maxAgeSec, req) {
+  const proto = String(req.headers['x-forwarded-proto'] || '');
+  const secure = proto.includes('https') || process.env.NODE_ENV === 'production';
+  return `${SESSION_COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${secure ? '; Secure' : ''}`;
+}
+
+async function identityAdmin(req) {
   const identity = await getIdentity(req);
-  if (!identity.verified) {
-    send(res, 401, { error: 'Sign in required.' }, 'application/json; charset=utf-8', 'private, no-store');
-    return null;
-  }
+  if (!identity.verified) return { ok: false, status: 401 };
   const email = String(identity.email || '').trim().toLowerCase();
   const allowed = new Set(ADMIN_EMAILS);
   if (!process.env.CURSOR_APP_ID) allowed.add('dev@example.com');
   const allowedPerson = identity.kind === 'person' && identity.emailVerified === true && allowed.has(email);
-  if (!allowedPerson) {
-    send(res, 403, { error: 'Admin access required.' }, 'application/json; charset=utf-8', 'private, no-store');
-    return null;
-  }
-  return identity;
+  if (!allowedPerson) return { ok: false, status: 403 };
+  return { ok: true };
+}
+
+async function requireAdmin(req, res) {
+  if (await sessionValid(req)) return { ok: true, via: 'session' };
+  const identity = await identityAdmin(req);
+  if (identity.ok) return identity;
+  const status = identity.status === 403 ? 403 : 401;
+  send(res, status, { error: status === 403 ? 'Admin access required.' : 'Sign in required.' }, 'application/json; charset=utf-8', 'private, no-store');
+  return null;
+}
+
+function clientIp(req) {
+  return String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
+}
+
+async function loginLocked(ip) {
+  const rows = await sql('select failures, locked_until from admin_login_attempts where ip = $1', [ip]);
+  if (!rows[0]) return false;
+  if (rows[0].locked_until && new Date(rows[0].locked_until).getTime() > Date.now()) return true;
+  return false;
+}
+
+async function recordLoginFailure(ip) {
+  const rows = await sql('select failures from admin_login_attempts where ip = $1', [ip]);
+  const failures = (rows[0]?.failures || 0) + 1;
+  const locked = failures >= LOCK_AFTER ? new Date(Date.now() + LOCK_MS).toISOString() : null;
+  await sql(
+    `insert into admin_login_attempts (ip, failures, locked_until) values ($1, $2, $3)
+     on conflict (ip) do update set failures = $2, locked_until = $3`,
+    [ip, failures, locked]
+  );
+}
+
+async function clearLoginFailures(ip) {
+  await sql('delete from admin_login_attempts where ip = $1', [ip]);
 }
 
 function readBody(req) {
@@ -105,6 +193,47 @@ function allowPost(ip) {
 }
 
 async function handleApi(req, res, url) {
+  if (req.method === 'GET' && url.pathname === '/api/admin/session') {
+    const admin = (await sessionValid(req)) || (await identityAdmin(req)).ok;
+    if (!admin) { send(res, 401, { error: 'Sign in required.' }, 'application/json; charset=utf-8', 'private, no-store'); return; }
+    send(res, 200, { admin: true }, 'application/json; charset=utf-8', 'private, no-store');
+    return;
+  }
+  if (req.method === 'POST' && url.pathname === '/api/admin/login') {
+    const ip = clientIp(req);
+    if (await loginLocked(ip)) {
+      send(res, 429, { error: 'Too many wrong passwords. Try again later.' }, 'application/json; charset=utf-8', 'private, no-store');
+      return;
+    }
+    let data;
+    try { data = JSON.parse(await readBody(req) || '{}'); } catch { send(res, 400, { error: 'Invalid login' }); return; }
+    const expected = process.env.ADMIN_PASSWORD || '';
+    const given = String(data.password || '');
+    if (!expected || !safeEqual(given, expected)) {
+      await recordLoginFailure(ip);
+      send(res, 401, { error: 'Wrong password.' }, 'application/json; charset=utf-8', 'private, no-store');
+      return;
+    }
+    await clearLoginFailures(ip);
+    const expiresAt = Date.now() + SESSION_MS;
+    const token = await signSession(expiresAt);
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'private, no-store',
+      'Set-Cookie': cookieHeader(token, Math.floor(SESSION_MS / 1000), req)
+    });
+    res.end(JSON.stringify({ admin: true }));
+    return;
+  }
+  if (req.method === 'POST' && url.pathname === '/api/admin/logout') {
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'private, no-store',
+      'Set-Cookie': cookieHeader('', 0, req)
+    });
+    res.end(JSON.stringify({ admin: false }));
+    return;
+  }
   if (req.method === 'GET' && url.pathname === '/api/registrations') {
     if (!(await requireAdmin(req, res))) return;
     const rows = await sql('select * from registrations order by submitted_at desc limit 200');
@@ -194,7 +323,7 @@ async function handleApi(req, res, url) {
 
 async function serveStatic(req, res, url) {
   let pathname = decodeURIComponent(url.pathname);
-  if (pathname === '/' || pathname === '/register' || pathname === '/register/') pathname = '/index.html';
+  if (pathname === '/' || pathname === '/register' || pathname === '/register/' || pathname === '/admin' || pathname === '/admin/') pathname = '/index.html';
   const safe = normalize(pathname).replace(/^(\.\.[/\\])+/, '');
   const file = join(ROOT, safe);
   if (!file.startsWith(ROOT)) { send(res, 403, 'Forbidden', 'text/plain'); return; }

@@ -630,6 +630,18 @@
     var r = route();
     return r.page === 'register';
   }
+  function isAdminLoginRoute() {
+    if (/\/admin\/?$/.test(location.pathname) && !(location.hash || '').replace(/^#\/?/, '')) return true;
+    return route().page === 'admin';
+  }
+  function adminLoginPage() {
+    return '<div class="landing"><header class="hero"><div class="brand">' + crest() + '<div><div class="brand-name">MSD Academy</div><div class="brand-sub">Admin sign-in</div></div></div>' +
+      '<h1>Admin login.</h1><p class="lead">Enter the academy admin password. Registration review stays closed without it.</p></header>' +
+      '<div class="reg-shell"><section class="card"><form data-form="admin-login">' +
+      '<div class="field"><label for="admin-pass">Admin password</label><input id="admin-pass" name="password" type="password" autocomplete="current-password" required></div>' +
+      '<button class="btn btn-primary btn-block" type="submit">Sign in</button>' +
+      '<p class="small muted" style="margin-top:8px"><a href="/">Back to the demo</a></p></form></section></div></div>';
+  }
   function registrationUrl() {
     if (location.protocol === 'http:' || location.protocol === 'https:') return location.origin + '/register';
     var base = location.href.split('#')[0].replace(/register\.html$/, 'index.html');
@@ -645,6 +657,7 @@
     closeMenu();
     syncParentRole();
     if (isRegisterRoute()) { app.innerHTML = registrationPage(); window.scrollTo(0, 0); return; }
+    if (isAdminLoginRoute()) { app.innerHTML = adminLoginPage(); window.scrollTo(0, 0); return; }
     if (!role) { app.innerHTML = landing(); window.scrollTo(0, 0); return; }
     var r = route();
     if (role === 'admin' && r.page === 'home') { startRegPoll(); if (!ui.serverRegsLoaded) { ui.serverRegsLoaded = true; refreshRegistrations(true); } }
@@ -765,6 +778,8 @@
       '</div></form></div></div>';
   }
   function api(path, opts) {
+    opts = opts || {};
+    opts.credentials = 'same-origin';
     return fetch(path, opts).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (body) {
         if (!res.ok) throw new Error(body.error || 'Request failed');
@@ -1011,6 +1026,7 @@
       [['people', 'users', 'Players & coaches'], ['calendar', 'calendar', 'Coaching calendar'], ['stats', 'bat', 'Scorecards'], ['bookings', 'book', '1-on-1 bookings'], ['videos', 'video', 'Video analysis'], ['fees', 'money', 'Fees & payments'], ['schedule', 'calendar', 'Schedules'], ['announcements', 'megaphone', 'Announcements']].map(function (q) {
         return '<button data-action="nav" data-page="' + q[0] + '"><span class="ico">' + icon(q[1]) + '</span>' + q[2] + '</button>';
       }).join('') + '</div></div>' +
+      '<div class="share-row section"><a class="btn btn-ghost" href="/admin">Admin login</a><button class="btn btn-ghost" data-action="admin-logout">Admin logout</button></div>' +
       shareRegistrationCard() + pendingRegistrationsCard() +
       '<div class="two-col section"><section class="card"><div class="card-head"><h2>Next sessions</h2><button class="btn btn-sm btn-ghost" data-action="nav" data-page="calendar">Calendar</button></div><div class="list">' +
       (next.map(function (s) { return sessionItem(s); }).join('') || '<div class="empty">No upcoming sessions.</div>') + '</div></section>' +
@@ -1787,6 +1803,9 @@
         else toast(link);
         break;
       }
+      case 'admin-logout':
+        api('/api/admin/logout', { method: 'POST' }).then(function () { toast('Admin signed out'); refreshRegistrations(true); }).catch(function () { toast('Could not sign out'); });
+        break;
       case 'refresh-regs': refreshRegistrations(true); toast('Registrations refreshed'); break;
       case 'approve-reg': {
         var approveId = t.dataset.id;
@@ -1874,6 +1893,17 @@
     if (!kind) return;
     e.preventDefault();
     var fd = new FormData(f);
+    if (kind === 'admin-login') {
+      var password = String((document.getElementById('admin-pass') || {}).value || '');
+      api('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: password }) })
+        .then(function () {
+          role = 'admin';
+          try { localStorage.setItem(ROLE_KEY, 'admin'); } catch (e) { /* ignore */ }
+          location.href = '/#/home';
+        })
+        .catch(function () { toast('Admin sign-in failed'); });
+      return;
+    }
     if (kind === 'signin') {
       var email = String((document.getElementById('li-email') || {}).value || '').trim().toLowerCase();
       var matched = (db.parents || []).find(function (p) { return String(p.email || '').toLowerCase() === email; });
