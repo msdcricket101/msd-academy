@@ -778,7 +778,7 @@
       ui.regApiError = '';
       if (thenRender && role === 'admin' && route().page === 'home') render();
     }).catch(function () {
-      ui.regApiError = 'Could not load shared registrations. Use Refresh, and open the hosted app rather than a local file.';
+      ui.regApiError = 'Registration admin is limited to the signed-in academy owner. Refresh after signing in.';
       if (thenRender && role === 'admin' && route().page === 'home') render();
     });
   }

@@ -2,6 +2,9 @@ import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { sql } from './lib/db.mjs';
+import { getIdentity } from './cursor/identity.js';
+
+const ADMIN_EMAILS = new Set(['msdcricket101@gmail.com']);
 
 const PORT = Number(process.env.PORT || 8780);
 const ROOT = process.cwd();
@@ -19,10 +22,27 @@ const TYPES = {
 const SQUADS = new Set(['U11', 'U13', 'U15', 'U17']);
 const recentPosts = new Map();
 
-function send(res, status, body, type = 'application/json; charset=utf-8') {
+function send(res, status, body, type = 'application/json; charset=utf-8', cache = 'no-store') {
   const payload = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
-  res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+  res.writeHead(status, { 'Content-Type': type, 'Cache-Control': cache });
   res.end(payload);
+}
+
+async function requireAdmin(req, res) {
+  const identity = await getIdentity(req);
+  if (!identity.verified) {
+    send(res, 401, { error: 'Sign in required.' }, 'application/json; charset=utf-8', 'private, no-store');
+    return null;
+  }
+  const email = String(identity.email || '').trim().toLowerCase();
+  const allowed = new Set(ADMIN_EMAILS);
+  if (!process.env.CURSOR_APP_ID) allowed.add('dev@example.com');
+  const allowedPerson = identity.kind === 'person' && identity.emailVerified === true && allowed.has(email);
+  if (!allowedPerson) {
+    send(res, 403, { error: 'Admin access required.' }, 'application/json; charset=utf-8', 'private, no-store');
+    return null;
+  }
+  return identity;
 }
 
 function readBody(req) {
@@ -86,8 +106,17 @@ function allowPost(ip) {
 
 async function handleApi(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/registrations') {
+    if (!(await requireAdmin(req, res))) return;
     const rows = await sql('select * from registrations order by submitted_at desc limit 200');
-    send(res, 200, { registrations: rows.map(rowToReg) });
+    send(res, 200, { registrations: rows.map(rowToReg) }, 'application/json; charset=utf-8', 'private, no-store');
+    return;
+  }
+  const view = url.pathname.match(/^\/api\/registrations\/([A-Za-z0-9_]+)$/);
+  if (req.method === 'GET' && view) {
+    if (!(await requireAdmin(req, res))) return;
+    const rows = await sql('select * from registrations where id = $1', [view[1]]);
+    if (!rows[0]) { send(res, 404, { error: 'Registration not found.' }, 'application/json; charset=utf-8', 'private, no-store'); return; }
+    send(res, 200, { registration: rowToReg(rows[0]) }, 'application/json; charset=utf-8', 'private, no-store');
     return;
   }
   if (req.method === 'POST' && url.pathname === '/api/registrations') {
@@ -147,6 +176,7 @@ async function handleApi(req, res, url) {
   }
   const match = url.pathname.match(/^\/api\/registrations\/([A-Za-z0-9_]+)$/);
   if (req.method === 'PATCH' && match) {
+    if (!(await requireAdmin(req, res))) return;
     let data;
     try { data = JSON.parse(await readBody(req) || '{}'); } catch { send(res, 400, { error: 'Invalid update' }); return; }
     const status = data.status === 'approved' || data.status === 'declined' ? data.status : '';
@@ -168,6 +198,10 @@ async function serveStatic(req, res, url) {
   const safe = normalize(pathname).replace(/^(\.\.[/\\])+/, '');
   const file = join(ROOT, safe);
   if (!file.startsWith(ROOT)) { send(res, 403, 'Forbidden', 'text/plain'); return; }
+  if (safe.includes('.pglite') || safe.startsWith('/node_modules') || safe.startsWith('/.git')) {
+    send(res, 404, 'Not found', 'text/plain');
+    return;
+  }
   try {
     const info = await stat(file);
     if (!info.isFile()) { send(res, 404, 'Not found', 'text/plain'); return; }
